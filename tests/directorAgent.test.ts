@@ -1,0 +1,181 @@
+import { describe, it, expect } from 'vitest';
+import { EventBus } from '../src/core/eventBus';
+import { FakeClock } from '../src/core/clock';
+import { DirectorAgent, type KnowledgeInputs } from '../src/agents/director/directorAgent';
+import { KnowledgeAgent } from '../src/agents/knowledge/knowledgeAgent';
+import { PlaceholderExecutor } from '../src/agents/horror/placeholderExecutor';
+import { EVENT_FRAMES } from '../src/ai/kb/eventFrames';
+import { WAIT } from '../src/ai/search/directorModel';
+
+function seeded(seed: number) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+function rig(k: KnowledgeInputs = { threatRank: 0, available: ['shadow', 'whisper', 'silence'], executedAgoMs: {} }) {
+  const clock = new FakeClock();
+  const bus = new EventBus(() => 0);
+  let survival = 0;
+  const director = new DirectorAgent(bus, () => survival, () => k, seeded(1), clock);
+  const decisions: { id: number; choice: string }[] = [];
+  const selected: string[] = [];
+  bus.on('DIRECTOR_DECISION', (d) => decisions.push(d));
+  bus.on('HORROR_EVENT_SELECTED', (e) => selected.push(e.eventId));
+  const advance = (ms: number) => { survival += ms; clock.advance(ms); director.tick(); };
+  const start = () => { bus.emit('PHASE_CHANGED', { from: 'COUNTDOWN', to: 'ACTIVE' }); };
+  return { bus, director, decisions, selected, advance, start, clock, setK: (n: KnowledgeInputs) => { k = n; }, now: () => survival };
+}
+
+describe('Director timing', () => {
+  it('does nothing outside the ACTIVE phase', () => {
+    const r = rig();
+    r.advance(10_000);
+    expect(r.decisions).toHaveLength(0);
+    expect(r.director.getSnapshot().active).toBe(false);
+  });
+  it('first decision at 3 s of survival, then one every 4 s', () => {
+    const r = rig(); r.start();
+    r.advance(2_900); expect(r.decisions).toHaveLength(0);
+    r.advance(100); expect(r.decisions).toHaveLength(1);
+    r.advance(3_900); expect(r.decisions).toHaveLength(1);
+    r.advance(100); expect(r.decisions).toHaveLength(2);
+    expect(r.decisions.map((d) => d.id)).toEqual([1, 2]);
+  });
+  it('freezes when survival time stops (tracking lost pauses the clock)', () => {
+    const r = rig(); r.start();
+    r.advance(3_000);
+    const n = r.decisions.length;
+    for (let i = 0; i < 40; i++) r.director.tick(); // the stopwatch is paused: survival does not move
+    expect(r.decisions).toHaveLength(n);
+  });
+  it('stops deciding once the run ends and starts fresh on the next one', () => {
+    const r = rig(); r.start(); r.advance(3_000);
+    r.bus.emit('PHASE_CHANGED', { from: 'ACTIVE', to: 'ELIMINATED' });
+    r.advance(10_000);
+    expect(r.decisions).toHaveLength(1);
+    r.start();
+    expect(r.director.getSnapshot().decisions).toHaveLength(0);
+  });
+});
+
+describe('Director choices', () => {
+  it('only selects what the Knowledge Base made available (or WAIT)', () => {
+    const r = rig(); r.start();
+    for (let i = 0; i < 60; i++) r.advance(4_000);
+    expect(r.decisions.length).toBeGreaterThan(50);
+    for (const d of r.decisions) expect(['shadow', 'whisper', 'silence', WAIT]).toContain(d.choice);
+  });
+  it('announces HORROR_EVENT_SELECTED for events but not for WAIT', () => {
+    const r = rig({ threatRank: 0, available: [], executedAgoMs: {} }); r.start();
+    r.advance(3_000);
+    expect(r.decisions[0]!.choice).toBe(WAIT);
+    expect(r.selected).toHaveLength(0);
+  });
+  it('is deterministic for a given random seed', () => {
+    const run = () => { const r = rig(); r.start(); for (let i = 0; i < 12; i++) r.advance(4_000); return r.decisions.map((d) => d.choice).join(','); };
+    expect(run()).toBe(run());
+  });
+  it('publishes the full explanation of the latest decision', () => {
+    const r = rig(); r.start(); r.advance(3_000);
+    const rec = r.director.getSnapshot().latest!;
+    expect(rec.plan.explanation).toMatch(/Chosen:/);
+    expect(rec.plan.tree).not.toBeNull();
+    expect(rec.belief.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9);
+  });
+});
+
+describe('Director observations feed the belief', () => {
+  const nearBlinkFrames = (r: ReturnType<typeof rig>, frames: number) => {
+    for (let i = 0; i < frames; i++) { r.bus.emit('EYES_OPEN', { left: 0.4, right: 0.4, confidence: 1 }); r.clock.advance(33); }
+  };
+  it('a burst of consecutive near-blink frames is ONE episode (TWITCH), not many', () => {
+    const r = rig(); r.start(); r.advance(3_000);
+    nearBlinkFrames(r, 30);
+    r.advance(4_000);
+    expect(r.director.getSnapshot().latest!.observation).toBe('TWITCH');
+  });
+  it('separate episodes count separately (FLUTTER) and move belief toward strain', () => {
+    const r = rig(); r.start(); r.advance(3_000);
+    const before = r.director.getSnapshot().belief;
+    nearBlinkFrames(r, 3); r.clock.advance(500); nearBlinkFrames(r, 3); r.clock.advance(500); nearBlinkFrames(r, 3);
+    r.advance(4_000);
+    const snap = r.director.getSnapshot();
+    expect(snap.latest!.observation).toBe('FLUTTER');
+    expect(snap.belief[0]).toBeLessThan(before[0]);
+  });
+  it('a quiet round is CALM', () => {
+    const r = rig(); r.start(); r.advance(3_000); r.advance(4_000);
+    expect(r.director.getSnapshot().latest!.observation).toBe('CALM');
+  });
+  it('open eyes well below the threshold are not signs', () => {
+    const r = rig(); r.start(); r.advance(3_000);
+    for (let i = 0; i < 30; i++) { r.bus.emit('EYES_OPEN', { left: 0.1, right: 0.1, confidence: 1 }); r.clock.advance(33); }
+    r.advance(4_000);
+    expect(r.director.getSnapshot().latest!.observation).toBe('CALM');
+  });
+});
+
+/** A scheduler the test controls, so the placeholder executor runs on fake time. */
+class ManualTimers {
+  private jobs: { at: number; fn: () => void }[] = [];
+  constructor(private now: () => number) {}
+  schedule = (fn: () => void, ms: number) => { this.jobs.push({ at: this.now() + ms, fn }); return 0 as unknown as ReturnType<typeof setTimeout>; };
+  run() { const due = this.jobs.filter((j) => j.at <= this.now()); this.jobs = this.jobs.filter((j) => j.at > this.now()); due.forEach((j) => j.fn()); }
+}
+
+describe('Director + Knowledge-Based Agent together (real inference, fake time)', () => {
+  function world(seed: number) {
+    const clock = new FakeClock();
+    const bus = new EventBus(() => 0);
+    let survival = 0;
+    const knowledge = new KnowledgeAgent(bus, () => survival, 'WELCOME', clock);
+    const director = new DirectorAgent(bus, () => survival, () => knowledge.directorInputs(), seeded(seed), clock);
+    const timers = new ManualTimers(() => clock.now());
+    new PlaceholderExecutor(bus, timers.schedule);
+    const started: { id: string; at: number; rank: number }[] = [];
+    bus.on('HORROR_EVENT_STARTED', (e) => started.push({ id: e.eventId, at: survival, rank: knowledge.directorInputs().threatRank }));
+    bus.emit('PHASE_CHANGED', { from: 'COUNTDOWN', to: 'ACTIVE' });
+    const step = () => { survival += 250; clock.advance(250); timers.run(); knowledge.tick(); director.tick(); };
+    return { started, step, director, knowledge, bus, now: () => survival };
+  }
+
+  it('over 3 minutes of play, no event starts during its cooldown or while another runs, and none above the threat level', () => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const w = world(seed);
+      const running: { until: number }[] = [];
+      for (let t = 0; t < 180_000; t += 250) w.step();
+      expect(w.started.length).toBeGreaterThan(15);
+      const last = new Map<string, number>();
+      let prevEnd = -1;
+      for (const s of w.started) {
+        const f = EVENT_FRAMES.find((x) => x.id === s.id)!;
+        expect(f.minThreat).toBeLessThanOrEqual(s.rank);
+        const prev = last.get(s.id);
+        if (prev !== undefined) expect(s.at - prev).toBeGreaterThanOrEqual(f.cooldownMs - 500); // tick granularity
+        expect(s.at).toBeGreaterThanOrEqual(prevEnd - 500);
+        last.set(s.id, s.at);
+        prevEnd = s.at + f.durationMs;
+      }
+      void running;
+    }
+  });
+  it('uses stronger events later in the run than at the start', () => {
+    const w = world(11);
+    for (let t = 0; t < 240_000; t += 250) w.step();
+    const strain = (id: string) => EVENT_FRAMES.find((f) => f.id === id)!.baseStrain;
+    const early = w.started.filter((s) => s.at < 30_000).map((s) => strain(s.id));
+    const late = w.started.filter((s) => s.at > 150_000).map((s) => strain(s.id));
+    const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+    expect(early.length).toBeGreaterThan(0);
+    expect(late.length).toBeGreaterThan(0);
+    expect(mean(late)).toBeGreaterThan(mean(early));
+  });
+  it('a blink ends the run: the Director stops and nothing new starts', () => {
+    const w = world(3);
+    for (let t = 0; t < 30_000; t += 250) w.step();
+    const n = w.started.length;
+    w.bus.emit('PHASE_CHANGED', { from: 'ACTIVE', to: 'ELIMINATED' });
+    for (let t = 0; t < 30_000; t += 250) w.step();
+    expect(w.started.length).toBe(n);
+  });
+});

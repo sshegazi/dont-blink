@@ -1,0 +1,26 @@
+# CLAUDE.md: DON'T BLINK project conventions
+
+## What this is
+A local-only webcam staring game for a university exhibition. First confirmed blink ends the game.
+Four agents (Vision, Game Director, Horror, Performance) coordinated by an Orchestrator over a typed event bus.
+
+## Hard rules
+1. The blink kill-switch lives in the Orchestrator. No agent (especially the Director) may delay or veto it.
+2. Agents never import each other. They communicate only via `src/core/events.ts` through the `EventBus`.
+3. Tracking loss is never a blink. It requests repositioning.
+4. No cloud, no external API, no webcam frames or images stored. IndexedDB stores name, time, timestamp, session id only.
+5. Never claim a test passed unless it was run. Report real output.
+6. Flash limiter: at most 3 luminance flashes per second. No strobing.
+
+## Layout
+- `src/core/`: events, eventBus, clock (monotonic), stateMachine, config
+- `src/agents/<agent>/`: one folder per agent
+- `src/ui/`: screens, controlCenter, admin, components
+- `tests/`: Vitest (jsdom + fake-indexeddb)
+
+## Conventions
+- TypeScript strict, no `any` outside the bus internals.
+- Time always comes from an injected `Clock` (performance.now in production, FakeClock in tests).
+- Randomness is injected (seedable) so Director decisions are testable.
+- Horror events are data entries in the event library, not hard-coded branches.
+- Commands: `npm run dev`, `npm test`, `npm run typecheck`, `npm run build`.
