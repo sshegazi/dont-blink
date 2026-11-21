@@ -1,0 +1,262 @@
+import type { EventBus } from '../../core/eventBus';
+import { systemClock, type Clock } from '../../core/clock';
+import { DEFAULT_SETTINGS, type Settings } from '../../core/config';
+import type { ThreatLevel } from '../../core/events';
+import { EVENT_FRAMES } from '../../ai/kb/eventFrames';
+import { HORROR_SCRIPTS, ELIMINATION_SOUND, type Cue, type VisualEffect } from './horrorLibrary';
+import { FlashLimiter } from './flashLimiter';
+import { realScheduler, type Scheduler } from './scheduler';
+import type { AudioOutput } from './audio';
+
+/** One visual cue on screen right now. The UI (HorrorLayer) draws these. */
+export interface ActiveVisual {
+  key: number;
+  effect: VisualEffect;
+  /** 'soft' = reduced-effects or flash-limited version: slow fades, no brightness jumps, no shaking. */
+  variant: 'full' | 'soft';
+  flash: boolean;
+  durationMs: number;
+}
+
+export type HorrorOutcome = 'played' | 'cancelled' | 'rejected' | 'preview';
+export interface HorrorLogEntry {
+  id: number;
+  eventId: string;
+  name: string;
+  survivalMs: number;
+  outcome: HorrorOutcome;
+  detail: string;
+}
+
+export interface HorrorSnapshot {
+  active: boolean;
+  paused: boolean;
+  current: { eventId: string; name: string; durationMs: number; preview: boolean } | null;
+  visuals: ActiveVisual[];
+  log: HorrorLogEntry[];
+  flashes: { shown: number; softened: number };
+  ambient: number;
+}
+
+export interface HorrorDeps {
+  survivalMs: () => number;
+  audio: AudioOutput;
+  scheduler?: Scheduler;
+  /** Monotonic clock for the flash limiter. */
+  clock?: Clock;
+  /** Live player options (the reduce-effects checkbox). */
+  effects?: () => { reduced: boolean };
+  settings?: Settings['horror'];
+}
+
+/** Background drone level per threat tier: the room gets louder as the run goes on. */
+const AMBIENT_BY_THREAT: Record<ThreatLevel, number> = { CALM: 0.6, UNEASY: 0.8, DANGER: 1, CRITICAL: 1.25 };
+
+/**
+ * Horror Agent: the EXECUTOR. The Director chooses an event; this agent plays it.
+ *
+ * Percepts: HORROR_EVENT_SELECTED, PHASE_CHANGED, THREAT_LEVEL_CHANGED, TRACKING_LOST, FACE_DETECTED.
+ * Actions:  visual cues (published to the UI), synthesized sounds, ambient level,
+ *           HORROR_EVENT_STARTED / HORROR_EVENT_COMPLETED on the bus.
+ *
+ * Its own safety rules (it never trusts the selector blindly):
+ *  - one event at a time; an event still cooling down is rejected (the Knowledge Base already
+ *    forbids both, this is defense in depth);
+ *  - every flash goes through the FlashLimiter (max N per second), reduced effects never flash;
+ *  - tracking loss cancels the running event and silences the room (effects freeze with the timer);
+ *  - leaving the run (blink, voided run) cancels everything at once.
+ * It never touches blink handling: that is the Orchestrator's fast path.
+ */
+export class HorrorAgent {
+  private active = false;
+  private paused = false;
+  private threat: ThreatLevel = 'CALM';
+  private ambientOverride: number | null = null;
+  private current: { eventId: string; name: string; durationMs: number; preview: boolean; startedAt: number } | null = null;
+  private cancels: (() => void)[] = [];
+  private stops: (() => void)[] = [];
+  private visuals: ActiveVisual[] = [];
+  private lastStart = new Map<string, number>();
+  private log: HorrorLogEntry[] = [];
+  private flashes = { shown: 0, softened: 0 };
+  private seq = 0;
+  private logSeq = 0;
+  private limiter: FlashLimiter;
+  private scheduler: Scheduler;
+  private clock: Clock;
+  private effects: () => { reduced: boolean };
+  private settings: Settings['horror'];
+  private listeners = new Set<() => void>();
+  private snap!: HorrorSnapshot;
+
+  constructor(private bus: EventBus, private deps: HorrorDeps) {
+    this.scheduler = deps.scheduler ?? realScheduler;
+    this.clock = deps.clock ?? systemClock;
+    this.effects = deps.effects ?? (() => ({ reduced: false }));
+    this.settings = deps.settings ?? DEFAULT_SETTINGS.horror;
+    this.limiter = new FlashLimiter(this.settings.maxFlashesPerSecond);
+
+    bus.on('PHASE_CHANGED', ({ from, to }) => {
+      if (to === 'ACTIVE') this.begin();
+      else if (from === 'ACTIVE') this.end(to === 'ELIMINATED');
+    });
+    bus.on('THREAT_LEVEL_CHANGED', ({ to }) => { this.threat = to; this.applyAmbient(); this.publish(); });
+    bus.on('TRACKING_LOST', () => {
+      if (!this.active || this.paused) return;
+      this.paused = true;
+      this.finish('cancelled', 'tracking lost: effects frozen');
+      this.applyAmbient();
+      this.publish();
+    });
+    bus.on('FACE_DETECTED', () => {
+      if (!this.active || !this.paused) return;
+      this.paused = false;
+      this.applyAmbient();
+      this.publish();
+    });
+    bus.on('HORROR_EVENT_SELECTED', ({ eventId }) => this.play(eventId, false));
+    this.publish();
+  }
+
+  subscribe = (l: () => void): (() => void) => { this.listeners.add(l); return () => { this.listeners.delete(l); }; };
+  getSnapshot = (): HorrorSnapshot => this.snap;
+
+  /**
+   * Operator preview from the AI Control Center: plays an event outside a run so it can be checked
+   * by eye and ear. It sends nothing on the bus, so the Knowledge Base and Director never see it.
+   */
+  preview(eventId: string): boolean {
+    return this.play(eventId, true);
+  }
+
+  // ---- internals ------------------------------------------------------------------
+  private begin(): void {
+    this.cancelAll();
+    this.active = true;
+    this.paused = false;
+    this.threat = 'CALM';
+    this.lastStart.clear();
+    this.log = [];
+    this.flashes = { shown: 0, softened: 0 };
+    this.applyAmbient();
+    this.publish();
+  }
+
+  private end(eliminated: boolean): void {
+    this.finish('cancelled', 'run ended');
+    this.active = false;
+    this.paused = false;
+    this.applyAmbient();
+    if (eliminated) {
+      const s = ELIMINATION_SOUND;
+      this.deps.audio.play(s.sound, s.gain * this.settings.intensityScale, s.durationMs);
+    }
+    this.publish();
+  }
+
+  private play(eventId: string, preview: boolean): boolean {
+    const frame = EVENT_FRAMES.find((f) => f.id === eventId);
+    const script = HORROR_SCRIPTS[eventId];
+    const name = frame?.name ?? eventId;
+    const reject = (why: string) => { this.record(eventId, name, 'rejected', why); this.publish(); return false; };
+
+    if (!frame || !script) return reject('unknown event');
+    if (preview && this.active) return reject('preview is disabled during a run');
+    if (!preview && !this.active) return reject('no run in progress');
+    if (!preview && this.paused) return reject('tracking lost');
+    if (this.current) return reject(`busy: ${this.current.name} is still playing`);
+    const now = this.deps.survivalMs();
+    const last = this.lastStart.get(eventId);
+    if (!preview && last !== undefined && now - last < frame.cooldownMs) {
+      return reject(`cooling down (${Math.ceil((frame.cooldownMs - (now - last)) / 1000)} s left)`);
+    }
+
+    if (!preview) this.lastStart.set(eventId, now);
+    this.current = { eventId, name, durationMs: frame.durationMs, preview, startedAt: now };
+    if (!preview) this.bus.emit('HORROR_EVENT_STARTED', { eventId, durationMs: frame.durationMs });
+    this.cancels.push(this.scheduler.after(frame.durationMs, () => this.finish(preview ? 'preview' : 'played', '')));
+    // Cues at 0 ms run now, in the same instant the event starts; later cues are scheduled.
+    for (const cue of script) {
+      if (cue.atMs <= 0) this.runCue(cue);
+      else this.cancels.push(this.scheduler.after(cue.atMs, () => this.runCue(cue)));
+    }
+    this.publish();
+    return true;
+  }
+
+  private runCue(cue: Cue): void {
+    if (!this.current) return;
+    const reduced = this.effects().reduced;
+    if (cue.kind === 'visual') {
+      let flash = false;
+      let variant: ActiveVisual['variant'] = reduced ? 'soft' : 'full';
+      if (cue.flash) {
+        if (!reduced && this.limiter.tryFlash(this.clock.now())) { flash = true; this.flashes.shown++; }
+        else { variant = 'soft'; this.flashes.softened++; }
+      }
+      const v: ActiveVisual = { key: ++this.seq, effect: cue.effect, variant, flash, durationMs: cue.durationMs };
+      this.visuals = [...this.visuals, v];
+      this.cancels.push(this.scheduler.after(cue.durationMs, () => {
+        this.visuals = this.visuals.filter((x) => x.key !== v.key);
+        this.publish();
+      }));
+    } else if (cue.kind === 'audio') {
+      const soften = reduced && cue.sound === 'stinger' ? 0.5 : 1;
+      this.stops.push(this.deps.audio.play(cue.sound, cue.gain * this.settings.intensityScale * soften, cue.durationMs));
+    } else {
+      this.ambientOverride = cue.level;
+      this.applyAmbient();
+    }
+    this.publish();
+  }
+
+  /** Ends the current event (if any). Cancelled events stop their sounds immediately. */
+  private finish(outcome: HorrorOutcome, detail: string): void {
+    if (!this.current) return;
+    const c = this.current;
+    this.current = null;
+    this.cancelAll(outcome === 'cancelled');
+    this.record(c.eventId, c.name, outcome, detail);
+    if (!c.preview) this.bus.emit('HORROR_EVENT_COMPLETED', { eventId: c.eventId, cancelled: outcome === 'cancelled' });
+    this.publish();
+  }
+
+  private cancelAll(stopSounds = true): void {
+    this.cancels.forEach((c) => c());
+    this.cancels = [];
+    if (stopSounds) this.stops.forEach((s) => s());
+    this.stops = [];
+    this.visuals = [];
+    this.ambientOverride = null;
+    this.applyAmbient();
+  }
+
+  private ambientLevel(): number {
+    if (this.paused) return 0;
+    if (this.ambientOverride !== null) return this.ambientOverride;
+    return this.active ? AMBIENT_BY_THREAT[this.threat] : 0;
+  }
+
+  private applyAmbient(): void {
+    this.deps.audio.setAmbient(this.ambientLevel());
+  }
+
+  private record(eventId: string, name: string, outcome: HorrorOutcome, detail: string): void {
+    const entry = { id: ++this.logSeq, eventId, name, survivalMs: Math.round(this.deps.survivalMs()), outcome, detail };
+    this.log = [...this.log, entry].slice(-40);
+  }
+
+  private publish(): void {
+    const c = this.current;
+    this.snap = {
+      active: this.active,
+      paused: this.paused,
+      current: c ? { eventId: c.eventId, name: c.name, durationMs: c.durationMs, preview: c.preview } : null,
+      visuals: this.visuals,
+      log: this.log,
+      flashes: { ...this.flashes },
+      ambient: this.ambientLevel(),
+    };
+    this.listeners.forEach((l) => l());
+  }
+}

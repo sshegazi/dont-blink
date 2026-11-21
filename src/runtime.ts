@@ -2,7 +2,8 @@ import { game } from './game';
 import { VisionAgent } from './agents/vision/visionAgent';
 import { KnowledgeAgent } from './agents/knowledge/knowledgeAgent';
 import { DirectorAgent } from './agents/director/directorAgent';
-import { PlaceholderExecutor } from './agents/horror/placeholderExecutor';
+import { HorrorAgent } from './agents/horror/horrorAgent';
+import { createAudio } from './agents/horror/webAudioEngine';
 import { Orchestrator } from './orchestrator/orchestrator';
 
 /**
@@ -14,8 +15,22 @@ import { Orchestrator } from './orchestrator/orchestrator';
 export const vision = new VisionAgent(game.bus);
 export const knowledge = new KnowledgeAgent(game.bus, () => game.elapsedMs(), game.getSnapshot().phase);
 export const director = new DirectorAgent(game.bus, () => game.elapsedMs(), () => knowledge.directorInputs());
-/** Stand-in for the Horror Agent (Phase 6): announces start/completion only. */
-export const executor = new PlaceholderExecutor(game.bus);
+/** Synthesized sound (no audio files). Falls back to silence if the browser has no Web Audio. */
+export const audio = createAudio();
+const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+/** Executes what the Director selects: visuals, sound, cooldowns, flash limiter. */
+export const horror = new HorrorAgent(game.bus, {
+  survivalMs: () => game.elapsedMs(),
+  audio,
+  effects: () => ({ reduced: game.getSnapshot().reducedEffects || prefersReducedMotion() }),
+});
 export const orchestrator = new Orchestrator(game, vision);
 
 window.setInterval(() => { knowledge.tick(); director.tick(); }, 250);
+
+// Volume slider -> audio engine. Browsers only allow sound after a click or key press.
+audio.setMaster(game.getSnapshot().volume);
+game.subscribe(() => audio.setMaster(game.getSnapshot().volume));
+const unlockAudio = () => audio.unlock();
+window.addEventListener('pointerdown', unlockAudio);
+window.addEventListener('keydown', unlockAudio);

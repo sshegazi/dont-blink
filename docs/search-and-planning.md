@@ -1,6 +1,6 @@
 # Game Director: adversarial search and belief (Phase 5)
 
-Course topics covered here: **adversarial search, Minimax, Alpha-Beta pruning, uncertainty (HMM belief), and a utility-based agent**. The Knowledge-Based Agent (Phase 4) feeds it; the Horror Agent (Phase 6) will execute what it chooses.
+Course topics covered here: **adversarial search, Minimax, Alpha-Beta pruning, uncertainty (HMM belief), and a utility-based agent**. The Knowledge-Based Agent (Phase 4) feeds it; the Horror Agent (Phase 6, see horror-agent.md) executes what it chooses.
 
 ## The game being searched (`src/ai/search/directorModel.ts`)
 | Part | Definition |
@@ -44,5 +44,5 @@ Belief bars, the latest decision with its explanation, root-action values (exact
 - MIN is a worst-case model, not a model of human behavior.
 - Plain Minimax is not run during live play (it would cost tens of ms per decision on the main thread); only the sandbox runs it. Live decisions show the Alpha-Beta numbers.
 - Threat is held constant across the 3-round horizon.
-- `src/agents/horror/placeholderExecutor.ts` only reports that an event started and finished. No visuals or sound yet (Phase 6).
+- Execution moved to the Horror Agent in Phase 6 (`docs/horror-agent.md`).
 - Known inconsistency, not yet changed: the Knowledge Agent's `playerState` rule counts near-blink *frames* (Phase 4), while the Director's belief counts *episodes*. Both are shown; the belief is the one the Director uses.

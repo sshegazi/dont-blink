@@ -5,7 +5,7 @@ The player stares at the screen while an adaptive "director" throws horror event
 
 Everything runs locally on one laptop: no cloud backend, no external AI API, and no webcam frames are ever stored.
 
-> **Status:** Phase 5 of 10 (Game Director) delivered. Next up: Phase 6, Horror Agent. See [Roadmap](#roadmap).
+> **Status:** Phase 6 of 10 (Horror Agent) delivered, 160 tests passing. Phase 5 confirmed. See [Roadmap](#roadmap).
 
 ## AI course topics implemented
 
@@ -17,8 +17,9 @@ Everything runs locally on one laptop: no cloud backend, no external AI API, and
 | Adversarial search: Minimax, Alpha-Beta pruning | `src/ai/search/minimax.ts`, `src/ai/search/directorModel.ts` |
 | Reasoning under uncertainty (HMM belief over player strain) | `src/ai/belief/strainBelief.ts` |
 | Planning | `src/ai/search/plan.ts` |
+| Agent design (PEAS), deciding vs acting | `src/agents/horror/` (executes what the Director selects) |
 
-Design write-ups: [`docs/knowledge-base.md`](docs/knowledge-base.md) and [`docs/search-and-planning.md`](docs/search-and-planning.md).
+Design write-ups: [`docs/knowledge-base.md`](docs/knowledge-base.md), [`docs/search-and-planning.md`](docs/search-and-planning.md) and [`docs/horror-agent.md`](docs/horror-agent.md).
 
 ## Architecture
 
@@ -36,7 +37,8 @@ Design write-ups: [`docs/knowledge-base.md`](docs/knowledge-base.md) and [`docs/
 
 - Agents never import each other; they talk only through `src/core/events.ts`.
 - Tracking loss is **never** a blink: it pauses the run and asks the player to reposition.
-- The AI Control Center shows the knowledge base, fired rules, and the Director's search tree with pruned branches.
+- The AI Control Center (`#/control`) shows the knowledge base, fired rules, the Director's search tree with pruned branches, and the Horror Agent's execution log, with a preview button for every event.
+- All sound is synthesized in the browser (Web Audio); there are no audio files.
 
 ## Tech stack
 
@@ -44,7 +46,7 @@ TypeScript · React · Vite · MediaPipe Face Landmarker · IndexedDB · Vitest
 
 ## Getting started
 
-Requires Node.js 20+.
+Requires Node.js 20+. Click once on the page so the browser allows sound.
 
 ```bash
 npm install
@@ -81,12 +83,11 @@ scripts/         MediaPipe setup
 | 2 | All screens (welcome, registration, calibration, countdown, game, elimination, result) | ✅ Done |
 | 3 | Vision Agent (MediaPipe, calibration, blink detector, tracking-loss pause) | ✅ Done, real-face test passed |
 | 4 | Knowledge-Based Agent | ✅ Done (88 tests passing) |
-| 5 | Game Director (Minimax + Alpha-Beta, HMM belief, Control Center panel) | 🟡 Delivered, awaiting confirmation |
-| 6 | Horror Agent | ⏳ Next |
-| 7 | Performance Agent (leaderboard, stats, export) | ⏳ |
-| 8 | Admin Mode | ⏳ |
-| 9 | Exhibition polish and safety options | ⏳ |
-| 10 | Final docs, testing report, exhibition guides | ⏳ |
+| 5 | Game Director (Minimax + Alpha-Beta, HMM belief, Control Center panel) | ✅ Done |
+| 6 | Horror Agent (event scripts, synthesized audio, flash limiter, reduced effects) | 🟡 Delivered, awaiting confirmation |
+| 7 | Orchestrator completion | ⏳ Next |
+| 8 | Performance Agent (leaderboard, personal best, stats) | ⏳ |
+| 9–10 | Admin Mode, demo/simulation mode, cinematic restyle, final docs, testing report, exhibition guides | ⏳ |
 
 ## Privacy and safety
 

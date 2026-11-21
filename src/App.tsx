@@ -14,6 +14,8 @@ import { Elimination } from './ui/screens/Elimination';
 import { Result } from './ui/screens/Result';
 import { KnowledgePanel } from './ui/controlCenter/KnowledgePanel';
 import { DirectorPanel } from './ui/controlCenter/DirectorPanel';
+import { HorrorPanel } from './ui/controlCenter/HorrorPanel';
+import { HorrorLayer } from './ui/components/HorrorLayer';
 
 /** Tiny hash router: "#/control" opens the AI Control Center, anything else is the player view. */
 function useRoute(): string {
@@ -49,7 +51,9 @@ function ControlCenterView() {
       <DirectorPanel />
       <h2 className="cc-section">Knowledge-Based Agent</h2>
       <KnowledgePanel />
-      <p className="muted">Horror, Performance and the demo simulation arrive in later phases.</p>
+      <h2 className="cc-section">Horror Agent: execution and safety</h2>
+      <HorrorPanel />
+      <p className="muted">Performance and the demo simulation arrive in later phases.</p>
     </main>
   );
 }
@@ -78,6 +82,7 @@ export function App() {
     <>
       <Scene />
       {route === 'control' ? <ControlCenterView /> : <PlayerView phase={phase} />}
+      <HorrorLayer />
       <OptionsBar />
       <DevNav phase={phase} />
     </>
