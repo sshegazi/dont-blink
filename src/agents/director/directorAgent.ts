@@ -45,7 +45,7 @@ const RANKS: ThreatLevel[] = ['CALM', 'UNEASY', 'DANGER', 'CRITICAL'];
  *   3. searches ahead with Alpha-Beta over the modeled player (src/ai/search),
  *   4. samples one near-optimal action and announces it on the bus.
  *
- * It SELECTS; the Horror Agent (Phase 6) EXECUTES. It never touches blink detection, and because
+ * It SELECTS; the Horror Agent EXECUTES. It never touches blink detection, and because
  * it runs on survival time (which the Orchestrator pauses when tracking is lost) it freezes
  * automatically when the face is lost.
  */

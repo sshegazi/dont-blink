@@ -3,7 +3,9 @@ import { EventBus } from '../src/core/eventBus';
 import { FakeClock } from '../src/core/clock';
 import { DirectorAgent, type KnowledgeInputs } from '../src/agents/director/directorAgent';
 import { KnowledgeAgent } from '../src/agents/knowledge/knowledgeAgent';
-import { PlaceholderExecutor } from '../src/agents/horror/placeholderExecutor';
+import { HorrorAgent } from '../src/agents/horror/horrorAgent';
+import { ManualScheduler } from '../src/agents/horror/scheduler';
+import { NullAudio } from '../src/agents/horror/audio';
 import { EVENT_FRAMES } from '../src/ai/kb/eventFrames';
 import { WAIT } from '../src/ai/search/directorModel';
 
@@ -115,28 +117,20 @@ describe('Director observations feed the belief', () => {
   });
 });
 
-/** A scheduler the test controls, so the placeholder executor runs on fake time. */
-class ManualTimers {
-  private jobs: { at: number; fn: () => void }[] = [];
-  constructor(private now: () => number) {}
-  schedule = (fn: () => void, ms: number) => { this.jobs.push({ at: this.now() + ms, fn }); return 0 as unknown as ReturnType<typeof setTimeout>; };
-  run() { const due = this.jobs.filter((j) => j.at <= this.now()); this.jobs = this.jobs.filter((j) => j.at > this.now()); due.forEach((j) => j.fn()); }
-}
-
-describe('Director + Knowledge-Based Agent together (real inference, fake time)', () => {
+describe('Director + Knowledge-Based Agent + Horror Agent together (real inference, fake time)', () => {
   function world(seed: number) {
     const clock = new FakeClock();
     const bus = new EventBus(() => 0);
     let survival = 0;
     const knowledge = new KnowledgeAgent(bus, () => survival, 'WELCOME', clock);
     const director = new DirectorAgent(bus, () => survival, () => knowledge.directorInputs(), seeded(seed), clock);
-    const timers = new ManualTimers(() => clock.now());
-    new PlaceholderExecutor(bus, timers.schedule);
+    const sched = new ManualScheduler();
+    const horror = new HorrorAgent(bus, { survivalMs: () => survival, audio: new NullAudio(), scheduler: sched, clock });
     const started: { id: string; at: number; rank: number }[] = [];
     bus.on('HORROR_EVENT_STARTED', (e) => started.push({ id: e.eventId, at: survival, rank: knowledge.directorInputs().threatRank }));
     bus.emit('PHASE_CHANGED', { from: 'COUNTDOWN', to: 'ACTIVE' });
-    const step = () => { survival += 250; clock.advance(250); timers.run(); knowledge.tick(); director.tick(); };
-    return { started, step, director, knowledge, bus, now: () => survival };
+    const step = () => { survival += 250; clock.advance(250); sched.advance(250); knowledge.tick(); director.tick(); };
+    return { started, step, director, knowledge, horror, bus, now: () => survival };
   }
 
   it('over 3 minutes of play, no event starts during its cooldown or while another runs, and none above the threat level', () => {
@@ -157,6 +151,19 @@ describe('Director + Knowledge-Based Agent together (real inference, fake time)'
         prevEnd = s.at + f.durationMs;
       }
       void running;
+    }
+  });
+  it('the Horror Agent never has to reject a Director choice (KB rules and executor agree)', () => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const w = world(seed);
+      const rejected = new Map<number, string>();
+      w.horror.subscribe(() => {
+        const e = w.horror.getSnapshot().log.at(-1);
+        if (e?.outcome === 'rejected') rejected.set(e.id, `${e.name}: ${e.detail}`);
+      });
+      for (let t = 0; t < 180_000; t += 250) w.step();
+      expect(w.started.length).toBeGreaterThan(15);
+      expect([...rejected.values()], `seed ${seed}`).toEqual([]);
     }
   });
   it('uses stronger events later in the run than at the start', () => {

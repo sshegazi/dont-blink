@@ -27,8 +27,9 @@ Repo: github.com/sshegazi/dont-blink (private). Workflow: Claude gives complete 
 - MediaPipe files live in public/mediapipe (gitignored); regenerate with: npm run setup
 - Phase 3 real-face test: camera works okay (confirmed by me)
 - Phase 4 Knowledge-Based Agent: done and confirmed (88 tests passed on my laptop)
-- Phase 5 Director: delivered (Minimax + Alpha-Beta with ordering and epsilon-window sampling, HMM belief, DirectorAgent, placeholder executor, Control Center panel with search tree and sandbox); waiting for my confirmation. See docs/search-and-planning.md
+- Phase 5 Director: done and confirmed (Minimax + Alpha-Beta with ordering and epsilon-window sampling, HMM belief, Control Center panel). See docs/search-and-planning.md
 - Welcome screen fits short windows (sign size limited by viewport height)
-- Next: Phase 6 Horror Agent (replaces src/agents/horror/placeholderExecutor.ts)
+- Phase 6 Horror Agent: delivered (event scripts as data, synthesized Web Audio, flash limiter, reduced-effects variants, tracking-loss freeze, Control Center panel with previews); 160 tests pass; waiting for my confirmation. See docs/horror-agent.md
+- Next: Phase 7 Orchestrator completion
 - Construct KnowledgeAgent BEFORE Orchestrator in src/runtime.ts (it must see the blink first); Director is created after the Knowledge Agent
 - Director decides on survival time, so it freezes when tracking is lost; it only selects events, never touches blink handling

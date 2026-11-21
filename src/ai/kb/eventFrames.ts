@@ -1,7 +1,7 @@
 /**
  * Frame-based representation of the horror actions. One frame = one kind of event, with named slots.
- * The Knowledge Base turns these into facts now; the Director (Phase 5) and Horror Agent (Phase 6)
- * use the same table, so there is exactly one definition of what an event is.
+ * The Knowledge Base turns these into facts; the Director and the Horror Agent use the same table
+ * (scripts in src/agents/horror/horrorLibrary.ts), so there is exactly one definition of what an event is.
  *
  * baseStrain is a design assumption: how much "blink pressure" the event adds (0..1 scale). It is
  * not a measured value.
