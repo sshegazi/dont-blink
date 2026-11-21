@@ -26,6 +26,8 @@ export interface DecisionRecord {
   observation: Observation | null;
   belief: Belief;
   plan: PlanResult;
+  /** Set when the Orchestrator refused this choice (Phase 7 coordination). */
+  vetoed?: boolean;
 }
 export interface DirectorSnapshot {
   active: boolean;
@@ -81,6 +83,12 @@ export class DirectorAgent {
       if (this.active && Math.max(left, right) >= NEAR_BLINK_FRACTION * this.threshold) this.sign();
     });
     bus.on('EYES_CLOSED_CANDIDATE', () => { if (this.active) this.sign(); });
+    // A vetoed proposal applied no pressure, so the belief update must not assume it did.
+    bus.on('HORROR_EVENT_VETOED', ({ decisionId }) => {
+      if (decisionId === this.decisionId) this.lastPressure = 0;
+      this.decisions = this.decisions.map((d) => (d.id === decisionId ? { ...d, vetoed: true } : d));
+      this.publish();
+    });
     this.publish();
   }
 
@@ -144,7 +152,8 @@ export class DirectorAgent {
     this.nextAt = now + this.cfg.roundMs;
 
     this.bus.emit('DIRECTOR_DECISION', { id, choice: plan.choice });
-    if (plan.choice !== WAIT) this.bus.emit('HORROR_EVENT_SELECTED', { eventId: plan.choice, reason: plan.explanation });
+    // A proposal, not an order: the Orchestrator applies the coordination policies and may veto.
+    if (plan.choice !== WAIT) this.bus.emit('HORROR_EVENT_PROPOSED', { decisionId: id, eventId: plan.choice, reason: plan.explanation });
     this.publish();
   }
 

@@ -29,7 +29,8 @@ Repo: github.com/sshegazi/dont-blink (private). Workflow: Claude gives complete 
 - Phase 4 Knowledge-Based Agent: done and confirmed (88 tests passed on my laptop)
 - Phase 5 Director: done and confirmed (Minimax + Alpha-Beta with ordering and epsilon-window sampling, HMM belief, Control Center panel). See docs/search-and-planning.md
 - Welcome screen fits short windows (sign size limited by viewport height)
-- Phase 6 Horror Agent: delivered (event scripts as data, synthesized Web Audio, flash limiter, reduced-effects variants, tracking-loss freeze, Control Center panel with previews); 160 tests pass; waiting for my confirmation. See docs/horror-agent.md
-- Next: Phase 7 Orchestrator completion
+- Phase 6 Horror Agent: delivered (event scripts as data, synthesized Web Audio, flash limiter, reduced-effects variants, tracking-loss freeze, Control Center panel with previews); 160 tests pass; confirmed. See docs/horror-agent.md
+- Phase 7 Orchestrator: delivered (Director proposes / Coordinator approves or vetoes with 5 policies, camera-feed watchdog, session lifecycle and run report, milestones, agent registry, Control Center panel); 182 tests pass; waiting for my confirmation. See docs/orchestrator.md
+- Next: Phase 8 Performance Agent (stores RunReports, leaderboard, personal best)
 - Construct KnowledgeAgent BEFORE Orchestrator in src/runtime.ts (it must see the blink first); Director is created after the Knowledge Agent
 - Director decides on survival time, so it freezes when tracking is lost; it only selects events, never touches blink handling

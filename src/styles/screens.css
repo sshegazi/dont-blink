@@ -152,3 +152,15 @@
 .pruned { color: var(--signal); }
 .sandbox { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; font-size: 0.85rem; }
 .sandbox select { background: var(--canopy); color: var(--bone); border: 1px solid var(--moss); padding: 0.25rem 0.4rem; font: inherit; }
+
+/* ---------- Phase 7: Orchestrator ---------- */
+.ag-online { color: var(--acid); }
+.ag-busy { color: #ffb02e; }
+.ag-frozen, .ag-idle, .ag-offline { color: var(--dim); }
+.ag-fault { color: var(--signal); }
+.hp-hold { display: flex; gap: 0.5rem; align-items: center; margin: -0.4rem 0 1rem; font-size: 0.85rem; }
+/* Milestone: fades in and out slowly (no flashing). */
+.milestone { margin: 0.8rem 0 0; font: 800 clamp(1.1rem, 2.2vw, 1.8rem) var(--font-display); letter-spacing: 0.2em;
+  text-transform: uppercase; color: #e8e2d6; text-shadow: 0 0 14px rgba(0, 0, 0, 0.9); animation: milestone 3.5s ease-in-out both; }
+.milestone span { display: block; margin-top: 0.2rem; font: 400 0.8rem var(--font-mono); letter-spacing: 0.15em; color: var(--dim); }
+@keyframes milestone { 0% { opacity: 0; transform: translateY(4px); } 15%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; } }

@@ -6,6 +6,7 @@ import { KnowledgeAgent } from '../src/agents/knowledge/knowledgeAgent';
 import { HorrorAgent } from '../src/agents/horror/horrorAgent';
 import { ManualScheduler } from '../src/agents/horror/scheduler';
 import { NullAudio } from '../src/agents/horror/audio';
+import { Coordinator } from '../src/orchestrator/coordinator';
 import { EVENT_FRAMES } from '../src/ai/kb/eventFrames';
 import { WAIT } from '../src/ai/search/directorModel';
 
@@ -21,11 +22,12 @@ function rig(k: KnowledgeInputs = { threatRank: 0, available: ['shadow', 'whispe
   const director = new DirectorAgent(bus, () => survival, () => k, seeded(1), clock);
   const decisions: { id: number; choice: string }[] = [];
   const selected: string[] = [];
+  const proposals: { decisionId: number; eventId: string }[] = [];
   bus.on('DIRECTOR_DECISION', (d) => decisions.push(d));
-  bus.on('HORROR_EVENT_SELECTED', (e) => selected.push(e.eventId));
+  bus.on('HORROR_EVENT_PROPOSED', (e) => { selected.push(e.eventId); proposals.push(e); });
   const advance = (ms: number) => { survival += ms; clock.advance(ms); director.tick(); };
   const start = () => { bus.emit('PHASE_CHANGED', { from: 'COUNTDOWN', to: 'ACTIVE' }); };
-  return { bus, director, decisions, selected, advance, start, clock, setK: (n: KnowledgeInputs) => { k = n; }, now: () => survival };
+  return { bus, director, decisions, selected, proposals, advance, start, clock, setK: (n: KnowledgeInputs) => { k = n; }, now: () => survival };
 }
 
 describe('Director timing', () => {
@@ -67,11 +69,34 @@ describe('Director choices', () => {
     expect(r.decisions.length).toBeGreaterThan(50);
     for (const d of r.decisions) expect(['shadow', 'whisper', 'silence', WAIT]).toContain(d.choice);
   });
-  it('announces HORROR_EVENT_SELECTED for events but not for WAIT', () => {
+  it('proposes nothing for WAIT', () => {
     const r = rig({ threatRank: 0, available: [], executedAgoMs: {} }); r.start();
     r.advance(3_000);
     expect(r.decisions[0]!.choice).toBe(WAIT);
     expect(r.selected).toHaveLength(0);
+  });
+  it('PROPOSES events (it never selects directly), tagged with its decision id', () => {
+    const r = rig(); r.start();
+    for (let i = 0; i < 6; i++) r.advance(4_000);
+    const chosen = r.decisions.filter((d) => d.choice !== WAIT);
+    expect(chosen.length).toBeGreaterThan(0);
+    expect(r.proposals).toEqual(chosen.map((d) => ({ decisionId: d.id, eventId: d.choice, reason: expect.any(String) })));
+    const direct: string[] = [];
+    r.bus.on('HORROR_EVENT_SELECTED', (e) => direct.push(e.eventId));
+    for (let i = 0; i < 6; i++) r.advance(4_000);
+    expect(direct).toEqual([]);
+  });
+  it('a vetoed proposal is marked and counted as no pressure in the belief update', () => {
+    const play = (veto: boolean) => {
+      const r = rig(); r.start();
+      if (veto) r.bus.on('HORROR_EVENT_PROPOSED', (p) => r.bus.emit('HORROR_EVENT_VETOED', { decisionId: p.decisionId, eventId: p.eventId, policy: 'TEST', detail: '' }));
+      for (let i = 0; i < 8; i++) r.advance(4_000);
+      return r.director.getSnapshot();
+    };
+    const vetoed = play(true), normal = play(false);
+    expect(vetoed.decisions.filter((d) => d.plan.choice !== WAIT).every((d) => d.vetoed)).toBe(true);
+    expect(normal.decisions.some((d) => d.vetoed)).toBe(false);
+    expect(vetoed.belief).not.toEqual(normal.belief);
   });
   it('is deterministic for a given random seed', () => {
     const run = () => { const r = rig(); r.start(); for (let i = 0; i < 12; i++) r.advance(4_000); return r.decisions.map((d) => d.choice).join(','); };
@@ -117,7 +142,7 @@ describe('Director observations feed the belief', () => {
   });
 });
 
-describe('Director + Knowledge-Based Agent + Horror Agent together (real inference, fake time)', () => {
+describe('Director + Knowledge + Coordinator + Horror together (real inference, fake time)', () => {
   function world(seed: number) {
     const clock = new FakeClock();
     const bus = new EventBus(() => 0);
@@ -125,12 +150,13 @@ describe('Director + Knowledge-Based Agent + Horror Agent together (real inferen
     const knowledge = new KnowledgeAgent(bus, () => survival, 'WELCOME', clock);
     const director = new DirectorAgent(bus, () => survival, () => knowledge.directorInputs(), seeded(seed), clock);
     const sched = new ManualScheduler();
+    const coordinator = new Coordinator(bus, () => survival);
     const horror = new HorrorAgent(bus, { survivalMs: () => survival, audio: new NullAudio(), scheduler: sched, clock });
     const started: { id: string; at: number; rank: number }[] = [];
     bus.on('HORROR_EVENT_STARTED', (e) => started.push({ id: e.eventId, at: survival, rank: knowledge.directorInputs().threatRank }));
     bus.emit('PHASE_CHANGED', { from: 'COUNTDOWN', to: 'ACTIVE' });
     const step = () => { survival += 250; clock.advance(250); sched.advance(250); knowledge.tick(); director.tick(); };
-    return { started, step, director, knowledge, horror, bus, now: () => survival };
+    return { started, step, director, knowledge, horror, coordinator, bus, now: () => survival };
   }
 
   it('over 3 minutes of play, no event starts during its cooldown or while another runs, and none above the threat level', () => {

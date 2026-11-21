@@ -8,6 +8,8 @@ import { Orchestrator } from './orchestrator/orchestrator';
 
 /**
  * Wires the agents to the game once for the whole app.
+ * Coordination (Phase 7): the Director PROPOSES, the Orchestrator's Coordinator approves or vetoes,
+ * and only approved events reach the Horror Agent.
  * ORDER MATTERS: the Knowledge Agent is created before the Orchestrator so it observes a blink
  * before the Orchestrator ends the run. The Director reads the Knowledge Agent's inferred facts, so it
  * is created after it, and it only selects events; it cannot affect blink handling.
@@ -25,6 +27,51 @@ export const horror = new HorrorAgent(game.bus, {
   effects: () => ({ reduced: game.getSnapshot().reducedEffects || prefersReducedMotion() }),
 });
 export const orchestrator = new Orchestrator(game, vision);
+
+// Agent registry: read-only probes the Orchestrator uses for the live status shown on screen.
+const running = () => game.getSnapshot().phase === 'ACTIVE';
+const frozen = () => running() && game.getSnapshot().paused;
+orchestrator.register({
+  name: 'Vision', role: 'Perceives the face and eyes; reports blinks and tracking loss',
+  status: () => {
+    const v = vision.getSnapshot();
+    if (v.camera === 'error' || v.model === 'error') return { state: 'fault', detail: v.error || 'camera or model error' };
+    if (orchestrator.getSnapshot()?.feed.stalled) return { state: 'fault', detail: 'camera feed stalled' };
+    if (v.camera !== 'on') return { state: 'offline', detail: `camera ${v.camera}` };
+    return v.tracked ? { state: 'online', detail: `tracking (${v.fps} fps)${v.armed ? ', armed' : ''}` } : { state: 'busy', detail: 'searching for a face' };
+  },
+});
+orchestrator.register({
+  name: 'Knowledge', role: 'Turns percepts into facts; forward-chains rules',
+  status: () => {
+    const k = knowledge.getSnapshot();
+    if (!running()) return { state: 'idle', detail: 'waiting for a run' };
+    if (frozen()) return { state: 'frozen', detail: 'tracking lost' };
+    return { state: 'online', detail: `threat ${k.threat.toLowerCase()}, player ${k.playerState.toLowerCase()}, ${k.available.length} events allowed` };
+  },
+});
+orchestrator.register({
+  name: 'Director', role: 'Plans with Minimax + Alpha-Beta; proposes events',
+  status: () => {
+    const d = director.getSnapshot();
+    if (!d.active) return { state: 'idle', detail: 'waiting for a run' };
+    if (frozen()) return { state: 'frozen', detail: 'tracking lost' };
+    return { state: 'online', detail: d.nextDecisionInMs === null ? 'searching' : `next decision in ${(d.nextDecisionInMs / 1000).toFixed(1)} s` };
+  },
+});
+orchestrator.register({
+  name: 'Horror', role: 'Executes approved events; flash limiter and cooldowns',
+  status: () => {
+    const h = horror.getSnapshot();
+    if (h.current) return { state: 'busy', detail: h.current.preview ? `previewing ${h.current.name}` : 'executing' };
+    if (frozen()) return { state: 'frozen', detail: 'effects frozen' };
+    return running() ? { state: 'online', detail: 'standing by' } : { state: 'idle', detail: 'waiting for a run' };
+  },
+});
+orchestrator.register({
+  name: 'Performance', role: 'Leaderboard and personal bests',
+  status: () => ({ state: 'offline', detail: 'arrives in phase 8' }),
+});
 
 window.setInterval(() => { knowledge.tick(); director.tick(); }, 250);
 

@@ -1,7 +1,7 @@
 # Horror Agent: execution and safety (Phase 6)
 
 Course topics: **intelligent agents (PEAS), multi-agent coordination, separation of deciding and acting**.
-The Game Director (Phase 5) *selects* an event; the Horror Agent *executes* it. Neither imports the other: they meet only on the event bus.
+The Game Director (Phase 5) *proposes* an event, the Orchestrator approves it (Phase 7, see orchestrator.md), and the Horror Agent *executes* it. Neither imports the other: they meet only on the event bus.
 
 ## PEAS
 

@@ -11,6 +11,7 @@ Four agents (Vision, Game Director, Horror, Performance) coordinated by an Orche
 4. No cloud, no external API, no webcam frames or images stored. IndexedDB stores name, time, timestamp, session id only.
 5. Never claim a test passed unless it was run. Report real output.
 6. Flash limiter: at most 3 luminance flashes per second. No strobing.
+7. The Director only PROPOSES events. Only the Orchestrator's Coordinator emits HORROR_EVENT_SELECTED.
 
 ## Layout
 - `src/core/`: events, eventBus, clock (monotonic), stateMachine, config
