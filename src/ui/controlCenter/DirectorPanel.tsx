@@ -172,7 +172,7 @@ export function DirectorPanel() {
           {[...d.decisions].reverse().map((r) => (
             <li key={r.id}>
               <span className="muted">{formatTime(r.survivalMs)}</span> #{r.id} {r.threat?.toLowerCase()} · saw {r.observation?.toLowerCase() ?? 'nothing yet'} ·{' '}
-              <span className={r.plan.choice === WAIT ? 'muted' : 'ok'}>{name(r.plan.choice)}</span>
+              <span className={r.plan.choice === WAIT || r.vetoed ? 'muted' : 'ok'}>{name(r.plan.choice)}{r.vetoed ? ' (vetoed)' : ''}</span>
             </li>
           ))}
           {d.decisions.length === 0 && <li className="muted">Nothing yet.</li>}

@@ -40,6 +40,14 @@ export interface Settings {
     /** Root actions within this value of the best are sampled at random. */
     epsilon: number;
   };
+  orchestrator: {
+    /** No horror event in the first part of a run, so the player can settle in. */
+    settleMs: number;
+    /** No horror event this soon after tracking returns: scaring someone who is repositioning is unfair. */
+    recoveryMs: number;
+    /** Camera feed silent this long during a run = frozen feed, treated like tracking loss. */
+    stallMs: number;
+  };
   admin: { pin: string; testingMode: boolean };
 }
 
@@ -56,6 +64,7 @@ export const DEFAULT_SETTINGS: Settings = {
     { level: 'DANGER', fromMs: 40_000 }, { level: 'CRITICAL', fromMs: 75_000 },
   ] },
   director: { roundMs: 4000, firstDecisionMs: 3000, depthRounds: 3, epsilon: 0.08 },
+  orchestrator: { settleMs: 3000, recoveryMs: 3000, stallMs: 1500 },
   admin: { pin: '1234', testingMode: false },
 };
 

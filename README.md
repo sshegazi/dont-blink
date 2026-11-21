@@ -5,13 +5,14 @@ The player stares at the screen while an adaptive "director" throws horror event
 
 Everything runs locally on one laptop: no cloud backend, no external AI API, and no webcam frames are ever stored.
 
-> **Status:** Phase 6 of 10 (Horror Agent) delivered, 160 tests passing. Phase 5 confirmed. See [Roadmap](#roadmap).
+> **Status:** Phase 7 of 10 (Orchestrator) delivered, 182 tests passing. Phases 0–6 done. See [Roadmap](#roadmap).
 
 ## AI course topics implemented
 
 | Topic | Where |
 |---|---|
 | Intelligent agents / multi-agent system | `src/agents/*`, coordinated by `src/orchestrator/` over a typed event bus |
+| Multi-agent coordination by mediation (proposals, policies, vetoes) | `src/orchestrator/coordinator.ts` |
 | Knowledge-based agent, knowledge representation (facts, frames, rules) | `src/ai/kb/`, `src/agents/knowledge/` |
 | Inference (forward chaining with explanations) | `src/ai/kb/kb.ts` |
 | Adversarial search: Minimax, Alpha-Beta pruning | `src/ai/search/minimax.ts`, `src/ai/search/directorModel.ts` |
@@ -19,7 +20,7 @@ Everything runs locally on one laptop: no cloud backend, no external AI API, and
 | Planning | `src/ai/search/plan.ts` |
 | Agent design (PEAS), deciding vs acting | `src/agents/horror/` (executes what the Director selects) |
 
-Design write-ups: [`docs/knowledge-base.md`](docs/knowledge-base.md), [`docs/search-and-planning.md`](docs/search-and-planning.md) and [`docs/horror-agent.md`](docs/horror-agent.md).
+Design write-ups: [`docs/knowledge-base.md`](docs/knowledge-base.md), [`docs/search-and-planning.md`](docs/search-and-planning.md), [`docs/horror-agent.md`](docs/horror-agent.md) and [`docs/orchestrator.md`](docs/orchestrator.md).
 
 ## Architecture
 
@@ -27,6 +28,7 @@ Design write-ups: [`docs/knowledge-base.md`](docs/knowledge-base.md), [`docs/sea
             ┌──────────────── Orchestrator ────────────────┐
             │  typed EventBus · state machine · blink      │
             │  kill-switch (fast path, nothing can veto)   │
+            │  coordinator · feed watchdog · run lifecycle │
             └──┬──────────┬──────────┬──────────┬──────────┘
                │          │          │          │
            Vision    Knowledge   Director    Horror      Performance
@@ -36,6 +38,7 @@ Design write-ups: [`docs/knowledge-base.md`](docs/knowledge-base.md), [`docs/sea
 ```
 
 - Agents never import each other; they talk only through `src/core/events.ts`.
+- The Director only *proposes* events; the Orchestrator approves or vetoes each one (settle-in, frozen, recovery after tracking loss, operator hold) before the Horror Agent plays it.
 - Tracking loss is **never** a blink: it pauses the run and asks the player to reposition.
 - The AI Control Center (`#/control`) shows the knowledge base, fired rules, the Director's search tree with pruned branches, and the Horror Agent's execution log, with a preview button for every event.
 - All sound is synthesized in the browser (Web Audio); there are no audio files.
@@ -84,9 +87,9 @@ scripts/         MediaPipe setup
 | 3 | Vision Agent (MediaPipe, calibration, blink detector, tracking-loss pause) | ✅ Done, real-face test passed |
 | 4 | Knowledge-Based Agent | ✅ Done (88 tests passing) |
 | 5 | Game Director (Minimax + Alpha-Beta, HMM belief, Control Center panel) | ✅ Done |
-| 6 | Horror Agent (event scripts, synthesized audio, flash limiter, reduced effects) | 🟡 Delivered, awaiting confirmation |
-| 7 | Orchestrator completion | ⏳ Next |
-| 8 | Performance Agent (leaderboard, personal best, stats) | ⏳ |
+| 6 | Horror Agent (event scripts, synthesized audio, flash limiter, reduced effects) | ✅ Done |
+| 7 | Orchestrator (coordination policies, feed watchdog, session lifecycle, run report, milestones, agent registry) | 🟡 Delivered, awaiting confirmation |
+| 8 | Performance Agent (leaderboard, personal best, stats) | ⏳ Next |
 | 9–10 | Admin Mode, demo/simulation mode, cinematic restyle, final docs, testing report, exhibition guides | ⏳ |
 
 ## Privacy and safety
