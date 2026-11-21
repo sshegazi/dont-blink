@@ -1,0 +1,34 @@
+# DON'T BLINK: project context (paste this at the start of every new Claude chat)
+
+Local webcam game for a university AI course. First confirmed blink ends the game.
+Stack: TypeScript, Vite, React, MediaPipe Face Landmarker, IndexedDB, Vitest. No cloud, no paid API.
+Repo: github.com/sshegazi/dont-blink (private). Workflow: Claude gives complete files with exact paths; I copy them into VS Code.
+
+## Agents (coordinated by an Orchestrator over a typed event bus in src/core)
+1. Vision (MediaPipe, blink confirmation, tracking loss is never a blink)
+2. Knowledge-Based (facts, forward-chaining rules, HMM belief about player strain)
+3. Game Director (Minimax + Alpha-Beta over modeled player responses; samples near-optimal actions)
+4. Horror (executes events, cooldowns, flash limiter)
+5. Performance (IndexedDB leaderboard, statistics, export)
+
+## Hard rules
+- Blink kill-switch is a fast path in the Orchestrator; nothing can veto it.
+- Tracking loss freezes timer, Director and effects; about 5 s total loss voids the session (no score).
+- src/ai/ has no React or DOM imports (testable algorithms).
+- Webcam loop and game clock live outside React state.
+- Time and randomness are injected so tests are deterministic.
+- Never claim a test passed unless it was run.
+
+## Phase status
+- Phase 0 architecture: approved
+- Phase 1 foundation: done (restyled: failing neon sign in a ruined rainy city)
+- Phase 2 screens: done and confirmed working
+- Phase 3 Vision Agent: delivered (MediaPipe, calibration, blink detector, tracking-loss pause, orchestrator fast path); real-face test passed (camera works okay)
+- MediaPipe files live in public/mediapipe (gitignored); regenerate with: npm run setup
+- Phase 3 real-face test: camera works okay (confirmed by me)
+- Phase 4 Knowledge-Based Agent: done and confirmed (88 tests passed on my laptop)
+- Phase 5 Director: delivered (Minimax + Alpha-Beta with ordering and epsilon-window sampling, HMM belief, DirectorAgent, placeholder executor, Control Center panel with search tree and sandbox); waiting for my confirmation. See docs/search-and-planning.md
+- Welcome screen fits short windows (sign size limited by viewport height)
+- Next: Phase 6 Horror Agent (replaces src/agents/horror/placeholderExecutor.ts)
+- Construct KnowledgeAgent BEFORE Orchestrator in src/runtime.ts (it must see the blink first); Director is created after the Knowledge Agent
+- Director decides on survival time, so it freezes when tracking is lost; it only selects events, never touches blink handling

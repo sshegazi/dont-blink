@@ -1,0 +1,66 @@
+import type { ThreatLevel } from './events';
+
+export interface Settings {
+  blink: {
+    /** Eye-closure score (0 open .. 1 closed) at or above which an eye counts as closed. */
+    threshold: number;
+    /** Consecutive frames both eyes must be closed. */
+    minFrames: number;
+    /** ...and for at least this long, so frame rate cannot change the rule. */
+    minDurationMs: number;
+    /** A face missing for less than this is a glitch, not a loss. */
+    trackingGraceMs: number;
+    /** Frames to ignore after a face (re)appears, because first frames are unreliable. */
+    settleFrames: number;
+    /** During calibration, any eye score above this means "not open": restart. */
+    openCeiling: number;
+    calibrationMs: number;
+    calibrationMinSamples: number;
+    /** Calibrated threshold = max(threshold, p95 of open-eye scores + margin), capped. */
+    thresholdMargin: number;
+    maxThreshold: number;
+    /** Head turn (0 = straight, 0.5 = very turned) beyond which eye scores are not trusted. */
+    maxOffAxisYaw: number;
+    /** Face width as a fraction of the frame: allowed range for a good position. */
+    minFaceWidth: number;
+    maxFaceWidth: number;
+    /** Total tracking-loss time in one run before the run is voided. */
+    lossBudgetMs: number;
+  };
+  audio: { masterVolume: number; maxVolume: number };
+  horror: { intensityScale: number; maxFlashesPerSecond: number };
+  difficulty: { tiers: { level: ThreatLevel; fromMs: number }[] };
+  director: {
+    /** One Director decision per round of survival time. */
+    roundMs: number;
+    /** First decision this long after the run starts (a short grace period). */
+    firstDecisionMs: number;
+    /** Search depth in rounds (2 plies per round). */
+    depthRounds: number;
+    /** Root actions within this value of the best are sampled at random. */
+    epsilon: number;
+  };
+  admin: { pin: string; testingMode: boolean };
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  blink: {
+    threshold: 0.5, minFrames: 2, minDurationMs: 60, trackingGraceMs: 400, settleFrames: 3,
+    openCeiling: 0.45, calibrationMs: 2500, calibrationMinSamples: 25, thresholdMargin: 0.25,
+    maxThreshold: 0.85, maxOffAxisYaw: 0.35, minFaceWidth: 0.2, maxFaceWidth: 0.65, lossBudgetMs: 5000,
+  },
+  audio: { masterVolume: 0.5, maxVolume: 0.8 },
+  horror: { intensityScale: 1, maxFlashesPerSecond: 3 },
+  difficulty: { tiers: [
+    { level: 'CALM', fromMs: 0 }, { level: 'UNEASY', fromMs: 15_000 },
+    { level: 'DANGER', fromMs: 40_000 }, { level: 'CRITICAL', fromMs: 75_000 },
+  ] },
+  director: { roundMs: 4000, firstDecisionMs: 3000, depthRounds: 3, epsilon: 0.08 },
+  admin: { pin: '1234', testingMode: false },
+};
+
+export function threatForSurvival(ms: number, s: Settings = DEFAULT_SETTINGS): ThreatLevel {
+  let current: ThreatLevel = s.difficulty.tiers[0]!.level;
+  for (const t of s.difficulty.tiers) if (ms >= t.fromMs) current = t.level;
+  return current;
+}
