@@ -1,16 +1,16 @@
 # Testing report
 
-> **Update, 22 November 2026 (after this report: audio overhaul, then blink detector and exhibition pacing):** `npm test` now runs **394 tests in 23 files, all passing**; the blink rule changed (either eye, winks count; see `docs/horror-design.md`) (new: `tests/ambience.test.ts` and jumpscare timing rules in `tests/horrorAgent.test.ts`). The audio mix is measured separately with offline renders; see `docs/audio-design.md`. The tables below are the original record at `c3de273`.
+> **History.** The first version of this report was written at `c3de273` (377 tests in 22 files, 120 modules). The audio overhaul and then the blink-detector and exhibition-pacing changes landed after it. This version was re-run at `8493f72`, and every number in sections 1 and 2 is from that run. The sound mix is measured separately with offline renders; see [`audio-design.md`](audio-design.md).
 
-What was tested, how, with what result, and what was **not** tested. Numbers in the first two sections come from commands run on **22 November 2026** at commit `c3de273` plus the Phase 11 architecture test, on Node v22.23.5 in a Linux container (not on the exhibition laptop). Section 5 lists, in one place, everything that has not been checked.
+What was tested, how, with what result, and what was **not** tested. Numbers in the first two sections come from commands run on **22 November 2026** at commit `8493f72`, on Node v22.23.5 in a Linux container (not on the exhibition laptop). Section 5 lists, in one place, everything that has not been checked.
 
 ## 1. Results of the commands
 
 | Command | Result |
 |---|---|
 | `npm run typecheck` (`tsc --noEmit`, strict) | exit 0, no errors |
-| `npm test` (`vitest run`) | exit 0: **22 test files passed (22), 377 tests passed (377)**, 0 failed, 0 skipped. Two runs took 18.84 s and 20.14 s |
-| `npm run build` (`tsc --noEmit && vite build`) | exit 0, 120 modules; warning that two chunks are over 500 kB (see [`architecture.md`](architecture.md#11-routes-and-the-build)) |
+| `npm test` (`vitest run`) | exit 0: **23 test files passed (23), 394 tests passed (394)**, 0 failed, 0 skipped. Run three times, all 394 of 394: twice at `d85842f` (the first took 24.69 s) and once at `8493f72`, which changed horror visuals and stinger audio but added no tests |
+| `npm run build` (`tsc --noEmit && vite build`) | exit 0, 123 modules; warning that two chunks are over 500 kB (see [`architecture.md`](architecture.md#11-routes-and-the-build)) |
 
 Notes on the output:
 
@@ -20,14 +20,15 @@ Notes on the output:
 
 To reproduce: `npm install`, then `npm run typecheck`, `npm test`, `npm run build`.
 
-## 2. What the 377 tests cover
+## 2. What the 394 tests cover
 
 | Area | Files (tests) | What is checked |
 |---|---|---|
-| Vision | `blinkDetector` (16), `calibrator` (5), `simulatedParticipant` (22) | Blink rule: both eyes, frames and milliseconds together, same result at 15 fps, once per run, settle frames, head turned, face dropout, tracking-loss timing; calibration restarts after a blink or a lost face and caps the threshold; the simulated participant against the real detector at 4 to 63 frames per second |
-| Knowledge | `kb` (11), `knowledgeAgent` (31) | Forward chaining to a fixpoint, negation as failure, truth maintenance, `why()` explanations; threat tiers, cooldown, no overlap, settling, the Watcher and climax rules |
+| Vision | `blinkDetector` (20), `calibrator` (6), `simulatedParticipant` (22) | Blink rule: either eye (a wink counts, and can be switched off), one frame when the closure is unmistakable, the fast-jump and eyelid-gap signals, which eye and which rule caught it, each eye with its own threshold, frames and milliseconds together, same result at 15 fps, once per run, a noisy frame, a partial squint and a slow drift ignored, head turned, face dropout, tracking-loss timing; calibration gives each eye its own threshold and eyelid gap, restarts after a blink or a lost face, caps the threshold, and does not finish on too few samples; the simulated participant against the real detector at 4 to 63 frames per second. **Settle frames after a face appears are not covered** (see section 4) |
+| Knowledge | `kb` (11), `knowledgeAgent` (33) | Forward chaining to a fixpoint, negation as failure, truth maintenance, `why()` explanations; threat tiers, cooldown, no overlap, settling, the Watcher and climax rules, and the pacing rule (past CALM, with no jumpscare for 11 s the teasers step aside, and a jumpscare resets the clock) |
 | Director and AI | `minimax` (9), `directorModel` (26), `directorAgent` (18), `strainBelief` (7) | Alpha-Beta equals plain Minimax on 600 random trees and on the real model at four threat levels; near-optimal sampling; the HMM belief; the Director proposes and never selects |
-| Horror | `horrorAgent` (36), `horrorFeed` (1) | Event scripts as data, cooldowns, scene state, the approach, reduced effects, flash limiter (sliding one-second window, global across events, limit 0); the feed shows NO SIGNAL without WebGL |
+| Horror | `horrorAgent` (37), `horrorFeed` (1) | Event scripts as data, cooldowns, scene state, the approach, the jumpscare order (whisper, silence, then the stinger on the same frame as the visual), recorded clips never asked to play longer than they are, reduced effects, flash limiter (sliding one-second window, global across events, limit 0); the feed shows NO SIGNAL without WebGL |
+| Sound | `ambience` (9) | Random environmental sound between encounters: a varied stream, never the same clip twice in a row, placed in 3D, sparser when calm and denser at CRITICAL, thunder every 35 to 75 s, nothing during an encounter, stops at tracking loss and at the end of a run, the same sequence for the same seed; the tension that drives the heartbeat rises with the threat tier and the Watcher coming closer, jumps on a near-blink, and is 0 outside a run. What it sounds like is not tested by `npm test` |
 | Orchestrator | `orchestrator` (13), `orchestratorPhase7` (20) | Blink fast path, tracking loss never a blink, loss budget and void, the five coordination policies in order, watchdog, lifecycle and run report, milestones, registry |
 | Performance | `performanceAgent` (20) | Only four fields stored, a voided run never stored, leaderboard (best per participant, case-insensitive names), personal best, percentile, survival curve, results survive a reload, a failed save still shows a result. The switch to memory when IndexedDB is missing is **not** covered by a test |
 | Core | `core` (9), `gameStore` (12) | Event bus (including a throwing handler), clock, state machine, run control |
@@ -57,7 +58,8 @@ These were done in earlier phases and are recorded in the phase documents. They 
 
 **Mutation checks** (a deliberate bug is put in the source by hand and the tests must fail):
 
-- Architecture test, re-run for this report: 17 changes (a cross-agent import, an agent importing the Orchestrator, React inside an agent, core importing an agent, `window` inside `ai`, admin logic importing the UI, the Director publishing `HORROR_EVENT_SELECTED`, the demo controller publishing `BLINK_CONFIRMED`, a second place ending the run, `fetch`, `WebSocket`, `toDataURL`, `MediaRecorder`, a whole-frame pixel read, `localStorage` and `indexedDB` outside their modules, a cookie). All 17 were caught and the files restored.
+- Vision guards, run by hand at `d85842f` for this version (the later commit `8493f72` changed no vision file): switching off the head-turn guard fails 3 tests (caught). Switching off the settle-frames guard (the first frames after a face appears are ignored) fails **none** of the vision tests, so that guard is currently untested: the test for it was removed when the blink rule was rewritten. Both source files were restored and checked identical.
+- Architecture test, run at `c3de273` when this report was first written and not repeated since (the 19 tests still pass at `8493f72`): 17 changes (a cross-agent import, an agent importing the Orchestrator, React inside an agent, core importing an agent, `window` inside `ai`, admin logic importing the UI, the Director publishing `HORROR_EVENT_SELECTED`, the demo controller publishing `BLINK_CONFIRMED`, a second place ending the run, `fetch`, `WebSocket`, `toDataURL`, `MediaRecorder`, a whole-frame pixel read, `localStorage` and `indexedDB` outside their modules, a cookie). All 17 were caught and the files restored.
 - Earlier phases, as recorded: loosening the Alpha-Beta cut-off fails 5 tests; disabling the watchdog fails 3; disabling the RECOVERY policy fails 2; the Admin list (ignored lockout, CSV formulas not defused, duplicate ids accepted, flash cap removed, cancel reported as a tracking void, settings changed mid-run, test runs saved, PIN stored in clear text and others) and the demo-mode list (twitch as long as a blink, no gap between actions, scares ignored, simulation saved to results, Stop leaving the run going and others) are in [`admin-mode.md`](admin-mode.md) and [`demo-mode.md`](demo-mode.md). One change survived and is explained there as equivalent in demo mode.
 
 **Headless-browser scripts** (headless Chromium driving the real pages on a dev server), as recorded:

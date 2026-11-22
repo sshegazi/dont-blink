@@ -5,7 +5,7 @@ The player stares at a night-vision security feed of a corridor deep in a facili
 
 Everything runs locally on one laptop: no cloud backend, no external AI API, and no webcam frames are ever stored.
 
-> **Status:** Phase 11 (the final technical documents) is delivered on top of the horror overhaul and Phase 10: 377 tests passing, typecheck and build clean on 22 November 2026. Real-camera, exhibition-display and speaker checks are still to be done on the exhibition laptop (see the [exhibition guide](docs/exhibition-guide.md)). See [Roadmap](#roadmap).
+> **Status:** Phase 11 (the final technical documents) is delivered, followed by the audio overhaul and the either-eye blink rule with exhibition pacing: 394 tests in 23 files passing, typecheck and build clean on 22 November 2026. Real-camera, exhibition-display and speaker checks are still to be done on the exhibition laptop (see the [exhibition guide](docs/exhibition-guide.md)). See [Roadmap](#roadmap).
 
 ## AI course topics implemented
 
