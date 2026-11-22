@@ -5,7 +5,7 @@ The player stares at the screen while an adaptive "director" throws horror event
 
 Everything runs locally on one laptop: no cloud backend, no external AI API, and no webcam frames are ever stored.
 
-> **Status:** Phase 7 of 10 (Orchestrator) delivered, 182 tests passing. Phases 0–6 done. See [Roadmap](#roadmap).
+> **Status:** Phase 8 of 10 (Performance Agent) delivered, 202 tests passing. Phases 0–7 done. See [Roadmap](#roadmap).
 
 ## AI course topics implemented
 
@@ -13,6 +13,7 @@ Everything runs locally on one laptop: no cloud backend, no external AI API, and
 |---|---|
 | Intelligent agents / multi-agent system | `src/agents/*`, coordinated by `src/orchestrator/` over a typed event bus |
 | Multi-agent coordination by mediation (proposals, policies, vetoes) | `src/orchestrator/coordinator.ts` |
+| Modeling from data: empirical survival curve (Kaplan-Meier) | `src/agents/performance/stats.ts` |
 | Knowledge-based agent, knowledge representation (facts, frames, rules) | `src/ai/kb/`, `src/agents/knowledge/` |
 | Inference (forward chaining with explanations) | `src/ai/kb/kb.ts` |
 | Adversarial search: Minimax, Alpha-Beta pruning | `src/ai/search/minimax.ts`, `src/ai/search/directorModel.ts` |
@@ -20,7 +21,7 @@ Everything runs locally on one laptop: no cloud backend, no external AI API, and
 | Planning | `src/ai/search/plan.ts` |
 | Agent design (PEAS), deciding vs acting | `src/agents/horror/` (executes what the Director selects) |
 
-Design write-ups: [`docs/knowledge-base.md`](docs/knowledge-base.md), [`docs/search-and-planning.md`](docs/search-and-planning.md), [`docs/horror-agent.md`](docs/horror-agent.md) and [`docs/orchestrator.md`](docs/orchestrator.md).
+Design write-ups: [`docs/knowledge-base.md`](docs/knowledge-base.md), [`docs/search-and-planning.md`](docs/search-and-planning.md), [`docs/horror-agent.md`](docs/horror-agent.md), [`docs/orchestrator.md`](docs/orchestrator.md) and [`docs/performance-agent.md`](docs/performance-agent.md).
 
 ## Architecture
 
@@ -88,13 +89,13 @@ scripts/         MediaPipe setup
 | 4 | Knowledge-Based Agent | ✅ Done (88 tests passing) |
 | 5 | Game Director (Minimax + Alpha-Beta, HMM belief, Control Center panel) | ✅ Done |
 | 6 | Horror Agent (event scripts, synthesized audio, flash limiter, reduced effects) | ✅ Done |
-| 7 | Orchestrator (coordination policies, feed watchdog, session lifecycle, run report, milestones, agent registry) | 🟡 Delivered, awaiting confirmation |
-| 8 | Performance Agent (leaderboard, personal best, stats) | ⏳ Next |
-| 9–10 | Admin Mode, demo/simulation mode, cinematic restyle, final docs, testing report, exhibition guides | ⏳ |
+| 7 | Orchestrator (coordination policies, feed watchdog, session lifecycle, run report, milestones, agent registry) | ✅ Done |
+| 8 | Performance Agent (IndexedDB results, leaderboard, personal best, live standing, survival model) | 🟡 Delivered, awaiting confirmation |
+| 9–10 | Admin Mode (next), demo/simulation mode, cinematic restyle, final docs, testing report, exhibition guides | ⏳ |
 
 ## Privacy and safety
 
-- Only name, survival time, timestamp and session id are stored (locally, in IndexedDB).
+- Only name, survival time, timestamp and session id are stored (locally, in IndexedDB). Voided runs are not stored.
 - No video, images or recordings are saved.
 - Flash limiter: at most 3 luminance flashes per second, plus an option to reduce intense effects.
 
