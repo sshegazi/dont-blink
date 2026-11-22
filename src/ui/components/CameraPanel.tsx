@@ -13,7 +13,11 @@ export function CameraPanel({ large = false }: { large?: boolean }) {
     if (!el) return;
     el.append(vision.video, vision.canvas);
     void vision.video.play().catch(() => {}); // moving a video between pages can pause it
-    return () => { vision.video.remove(); vision.canvas.remove(); };
+    // Only take the camera elements away if this host still holds them (the Control Center may have taken over).
+    return () => {
+      if (vision.video.parentElement === el) vision.video.remove();
+      if (vision.canvas.parentElement === el) vision.canvas.remove();
+    };
   }, []);
 
   return (

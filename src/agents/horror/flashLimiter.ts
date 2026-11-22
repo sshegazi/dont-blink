@@ -1,3 +1,5 @@
+import { HARD_MAX_FLASHES_PER_SECOND } from '../../core/config';
+
 /**
  * Photosensitivity guard (CLAUDE.md hard rule 6): at most N luminance flashes in any 1-second
  * window. A flash that would break the limit is DENIED; the caller then shows a soft version of
@@ -9,8 +11,17 @@
  */
 export class FlashLimiter {
   private times: number[] = [];
+  private maxPerSecond: number;
 
-  constructor(private maxPerSecond: number, private windowMs = 1000) {}
+  /** `maxPerSecond` can never exceed the hard cap of 3 (CLAUDE.md rule 6), whatever is passed in. */
+  constructor(maxPerSecond: number, private windowMs = 1000) {
+    this.maxPerSecond = FlashLimiter.clamp(maxPerSecond);
+  }
+
+  private static clamp(n: number): number {
+    if (Number.isNaN(n)) return 0; // nonsense means no flashes, the safe side
+    return Math.min(HARD_MAX_FLASHES_PER_SECOND, Math.max(0, Math.floor(n)));
+  }
 
   /** Records and returns true if a flash may happen at time `now` (ms, monotonic). */
   tryFlash(now: number): boolean {
@@ -25,5 +36,7 @@ export class FlashLimiter {
     return this.times.filter((t) => now - t < this.windowMs).length;
   }
 
-  setMax(n: number): void { this.maxPerSecond = Math.max(0, Math.floor(n)); }
+  setMax(n: number): void { this.maxPerSecond = FlashLimiter.clamp(n); }
+
+  get max(): number { return this.maxPerSecond; }
 }

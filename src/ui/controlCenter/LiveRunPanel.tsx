@@ -11,6 +11,7 @@ import { HiddenCamera } from '../components/HiddenCamera';
 import { useSceneAssets } from '../sceneAssets';
 import { audio } from '../../runtime';
 import { outlasting, nextToBeat, participantKey } from '../../agents/performance/stats';
+import { useMirrored } from '../operator/OperatorContext';
 
 /**
  * The professor's view of the run: the gate as the player sees it, plus timer, threat, tracking,
@@ -19,6 +20,7 @@ import { outlasting, nextToBeat, participantKey } from '../../agents/performance
 export function LiveRunPanel() {
   const { phase, paused, participant } = useGame(game);
   const active = phase === 'ACTIVE';
+  const mirrored = useMirrored(); // in the second-screen window the player's own screen already holds the camera
   const ms = useElapsed(game, active);
   const h = useHorror();
   const k = useKnowledge();
@@ -30,7 +32,7 @@ export function LiveRunPanel() {
   return (
     <section className="panel live-run">
       {/* Switching to this view mid-run must not pause the camera (see HiddenCamera). */}
-      {active && <HiddenCamera />}
+      {active && !mirrored && <HiddenCamera />}
       <div className="arena gate-preview"><Gate scene={h.scene} visuals={h.visuals} /></div>
       <div className="hp-grid">
         <div className="hp-stat">Participant<b>{active ? participant || 'Anonymous' : 'no run'}</b></div>
@@ -45,7 +47,7 @@ export function LiveRunPanel() {
       <p className="muted">
         Monster art: {assets.status === 'ready' ? 'loaded' : assets.status === 'loading' ? 'loading...' : `problem: ${assets.error}`}.
         Sound: {audio.status === 'ready' ? 'samples and synthesized sounds ready' : audio.status === 'loading' ? 'loading...' : 'synthesized only (samples not loaded)'}.
-        Open this Control Center in the same tab as the game (a second tab runs a separate copy and cannot see the run).
+        Open this Control Center in the same tab as the game (a second tab runs a separate copy and cannot see the run). The second-screen window belongs to the game tab and shows the same run, but the full-screen effects (darkness, flashes, the crawler) are drawn only over the player's own window.
       </p>
     </section>
   );

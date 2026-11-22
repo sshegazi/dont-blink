@@ -13,7 +13,11 @@ export function HiddenCamera() {
     if (!el) return;
     el.append(vision.video, vision.canvas);
     void vision.video.play().catch(() => {});
-    return () => { vision.video.remove(); vision.canvas.remove(); };
+    // Only take the camera elements away if this host still holds them (a second host may have taken over).
+    return () => {
+      if (vision.video.parentElement === el) vision.video.remove();
+      if (vision.canvas.parentElement === el) vision.canvas.remove();
+    };
   }, []);
   return <div ref={host} className="hidden-camera" aria-hidden="true" />;
 }

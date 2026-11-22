@@ -203,6 +203,7 @@ export class HorrorAgent {
       let flash = false;
       let variant: ActiveVisual['variant'] = reduced ? 'soft' : 'full';
       if (cue.flash) {
+        this.limiter.setMax(this.settings.maxFlashesPerSecond); // Admin Mode may have lowered it
         if (!reduced && this.limiter.tryFlash(this.clock.now())) { flash = true; this.flashes.shown++; }
         else { variant = 'soft'; this.flashes.softened++; }
       }

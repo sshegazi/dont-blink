@@ -93,7 +93,8 @@ scripts/         MediaPipe setup
 | 8 | Performance Agent (IndexedDB results, leaderboard, personal best, live standing, survival model) | ✅ Done |
 | 8.5 | Glass encounter (photoreal room) | ↩️ Tried and replaced; engine improvements kept |
 | 8.6 | The gate: scarier monsters, louder screams, darkness, flashes, the crawl (original look) | 🟡 Delivered, awaiting playtest |
-| 9–10 | Admin Mode (next), second-screen Control Center, demo/simulation mode, restyle of the other screens, final docs, testing report, exhibition guides | ⏳ |
+| 9 | Admin Mode (PIN, results search/export/import/delete, settings, testing mode, operator cancel) and the second-screen console | ✅ Done (see `docs/admin-mode.md`) |
+| 10 | Demo/simulation mode, restyle of the other screens, final docs, testing report, exhibition guides | ⏳ |
 
 ## Privacy and safety
 

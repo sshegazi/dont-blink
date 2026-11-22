@@ -76,13 +76,7 @@ export class KnowledgeAgent {
     this.phase = initialPhase;
     this.rules = rules;
     this.frames = frames;
-    this.kb = new KnowledgeBase(rules);
-    for (const f of frames) {
-      this.kb.assert('event', f.id);
-      this.kb.assert('cooldownMs', f.id, f.cooldownMs);
-      this.kb.assert('minThreat', f.id, f.minThreat);
-      this.kb.assert('family', f.id, f.family);
-    }
+    this.kb = this.freshBase(rules);
 
     bus.on('PHASE_CHANGED', ({ to }) => {
       this.phase = to;
@@ -125,6 +119,31 @@ export class KnowledgeAgent {
     return () => { this.listeners.delete(l); };
   };
   getSnapshot = (): KnowledgeSnapshot => this.snap;
+
+  private freshBase(rules: Rule[]): KnowledgeBase {
+    const kb = new KnowledgeBase(rules);
+    for (const f of this.frames) {
+      kb.assert('event', f.id);
+      kb.assert('cooldownMs', f.id, f.cooldownMs);
+      kb.assert('minThreat', f.id, f.minThreat);
+      kb.assert('family', f.id, f.family);
+    }
+    return kb;
+  }
+
+  /**
+   * Rebuilds the rule base, e.g. after Admin Mode changed the difficulty tiers (the tier boundaries are
+   * written into the THREAT rules when they are built). Refused during a run, so a run never changes
+   * its rules half way: returns false and the caller tries again after the run.
+   */
+  reloadRules(rules: Rule[] = buildDefaultRules()): boolean {
+    if (this.phase === 'ACTIVE') return false;
+    this.rules = rules;
+    this.kb = this.freshBase(rules);
+    this.prevRank = 0;
+    this.update();
+    return true;
+  }
 
   /** Read-only access for the Director (Phase 5) and for tests. */
   get base(): KnowledgeBase { return this.kb; }

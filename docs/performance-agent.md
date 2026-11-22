@@ -40,4 +40,4 @@ Saving is asynchronous and queued, so a run that ends before stored results have
 
 - A participant is identified by name only, so two different people who type the same name share a leaderboard row. (Storing anything more would break rule 4.)
 - Voided runs would be **censored** observations (the subject lasted at least that long). Rule 4 forbids storing a flag to mark them, so they are left out of S(t). With many voids, S(t) slightly underestimates how long subjects last.
-- Clearing the browser's site data deletes the results. Export (CSV/JSON) arrives with Admin Mode.
+- Clearing the browser's site data deletes the results. Admin Mode (`admin-mode.md`) exports CSV and JSON, imports a JSON backup, and deletes single results or all of them. In testing mode runs are not stored.

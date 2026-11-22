@@ -6,7 +6,7 @@ import { Leaderboard } from '../components/Leaderboard';
 
 export function Result() {
   const { participant, survivalMs } = useGame(game);
-  const { last, saving, summary } = usePerformance();
+  const { last, saving, summary, testRun } = usePerformance();
   return (
     <main className="stage stage-wide">
       <h1 className="section-title">Result</h1>
@@ -16,7 +16,7 @@ export function Result() {
           <p className="result-name">{participant}</p>
           <p className="muted">Survival time</p>
           <p className="timer">{formatTime(survivalMs)}</p>
-          {saving || !last ? <p className="muted">Recording your result...</p> : (
+          {testRun ? <p className="muted">Test run: this result was not saved.</p> : saving || !last ? <p className="muted">Recording your result...</p> : (
             <ul className="result-facts">
               <li><b>Rank {last.rank}</b> of {last.participants} {last.participants === 1 ? 'subject' : 'subjects'}</li>
               <li>

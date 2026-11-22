@@ -1,0 +1,51 @@
+/* ---------- Phase 9: Admin Mode, second-screen console ---------- */
+.admin-head-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; justify-content: flex-end; }
+.admin-head-actions .btn { margin-top: 0; }
+.admin-label { display: block; margin-bottom: 0.3rem; color: var(--dim); font-size: 0.85rem; }
+.admin-pin { max-width: 26rem; margin: 2rem auto; }
+.admin-form { display: grid; gap: 0.6rem; max-width: 24rem; }
+.admin-form label { display: grid; gap: 0.25rem; color: var(--dim); font-size: 0.85rem; }
+.admin-actions { display: flex; flex-wrap: wrap; gap: 0.7rem; align-items: center; margin: 0.8rem 0 0; }
+.admin-actions .btn { margin-top: 0; }
+.admin-toggle { display: flex; gap: 0.7rem; align-items: flex-start; padding: 0.7rem 0.9rem; border: 1px solid var(--moss); cursor: pointer; margin: 0.6rem 0 0.3rem; }
+.admin-toggle.on { border-color: #ffb02e; background: rgba(60, 40, 0, 0.35); }
+.admin-toggle input { margin-top: 0.3rem; accent-color: var(--acid); }
+
+.admin-toolbar { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin: 0.6rem 0 0.3rem; }
+.admin-toolbar .btn { margin-top: 0; }
+.admin-search { flex: 1 1 22rem; width: auto; }
+.admin-table-wrap { max-height: 28rem; overflow: auto; border: 1px solid var(--moss); margin-top: 0.5rem; }
+.admin-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+.admin-table th { position: sticky; top: 0; background: #07120c; text-align: left; padding: 0.4rem 0.7rem; font-weight: 500; color: var(--acid); }
+.admin-table td { padding: 0.3rem 0.7rem; border-top: 1px solid var(--moss); white-space: nowrap; }
+.admin-row-actions { text-align: right; }
+.admin-best { color: var(--acid); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; }
+.admin-confirm { margin: 0.8rem 0; padding: 0.8rem 1rem; border: 1px solid var(--moss); background: rgba(10, 24, 16, 0.7); }
+.admin-confirm-danger { border-color: var(--signal); }
+.admin-confirm-input { max-width: 14rem; margin-left: 0.6rem; }
+.admin-danger { margin-top: 0.9rem; }
+
+.admin-group { margin: 1rem 0 0; padding: 0.6rem 1rem 1rem; border: 1px solid var(--moss); }
+.admin-group legend { padding: 0 0.5rem; color: var(--acid); font-size: 0.85rem; letter-spacing: 0.04em; }
+.admin-group:disabled { opacity: 0.55; }
+.admin-setting { padding: 0.55rem 0; border-top: 1px solid rgba(23, 48, 31, 0.6); }
+.admin-setting:first-of-type { border-top: 0; }
+.admin-setting > label { font-size: 0.95rem; }
+.admin-setting.bad .field { border-color: var(--signal); }
+.admin-input { display: flex; gap: 0.7rem; align-items: center; margin: 0.25rem 0 0.1rem; flex-wrap: wrap; }
+.admin-input .field { width: 9rem; padding: 0.35rem 0.6rem; }
+.admin-applies { margin-left: auto; font-size: 0.75rem; color: var(--dim); border: 1px solid var(--moss); padding: 0 0.5rem; }
+.admin-modified { color: #ffb02e; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; }
+.admin-setting .muted { margin: 0.1rem 0; }
+
+.test-badge {
+  position: fixed; top: 0.6rem; left: 0.8rem; z-index: 103; padding: 0.15rem 0.7rem;
+  background: #ffb02e; color: #1a1000; font: 500 0.78rem var(--font-mono); letter-spacing: 0.06em;
+}
+
+/* Second-screen window */
+.operator { min-height: 100vh; }
+.operator-tabs { display: flex; gap: 0; position: sticky; top: 0; z-index: 5; background: #020403; border-bottom: 1px solid var(--moss); }
+.operator-tabs button { background: transparent; color: var(--dim); border: 0; border-bottom: 2px solid transparent; padding: 0.7rem 1.2rem; font: 500 0.9rem var(--font-mono); cursor: pointer; }
+.operator-tabs button.active { color: var(--acid); border-bottom-color: var(--acid); }
+.operator .cc { padding-top: 1.2rem; }
