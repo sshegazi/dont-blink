@@ -2,17 +2,18 @@ import { SAMPLE_FILES, isSample, type SampleId, type SoundId } from './horrorLib
 import { NullAudio, type AudioOutput } from './audio';
 
 /**
- * Sound for the game. Signal flow (as the glass-encounter brief asks):
+ * Sound for the game:
  *
- *   room tone (looping sample) ──▶ ambient gain ──┐
- *   one-shot samples + synth   ──▶ effects gain ──┼──▶ master ──▶ limiter ──▶ speakers
+ *   drone (synthesized, always on) ──▶ ambient gain ──┐
+ *   one-shots: samples + synthesized ─▶ effects gain ──┼──▶ master ──▶ limiter ──▶ speakers
  *
- * The glass-room sounds are recorded samples made for this project (public/assets/dont-blink/glass/
- * audio), played at unity gain. Whisper, distorted voice and the flatline are synthesized. If the
- * samples cannot be loaded, a synthesized drone replaces the room tone and sample cues are skipped.
- * The compressor at the end acts as a limiter on top of the master volume cap in config.
+ * Recorded samples (public/assets/dont-blink/audio, made for this project) give the gate its metal:
+ * the latch, an impact, breathing, a scraping wheel. Everything else is synthesized here: wind,
+ * whispers, the creak of the gate, chain clanks, electrical buzz, scuttling, growls, the screech and
+ * the scream. The scream is built to be LOUD; the compressor at the end is a hard limiter, so even
+ * the scream cannot exceed a fixed peak, on top of the master volume cap in config.
  *
- * Not unit-tested (jsdom has no Web Audio). It is checked by ear: see docs/glass-encounter.md.
+ * Not unit-tested (jsdom has no Web Audio). It is checked by ear: see docs/horror-design.md.
  */
 export function createAudio(): AudioOutput {
   const Ctor: typeof AudioContext | undefined =
@@ -27,9 +28,11 @@ export function createAudio(): AudioOutput {
   }
 }
 
-/** Drone fallback level at ambient 1. The room tone itself plays at unity gain. */
+/** Drone level at ambient 1. */
 const DRONE_NORMAL = 0.18;
-const BASE = `${import.meta.env?.BASE_URL ?? '/'}assets/dont-blink/glass/audio/`;
+/** The recorded samples are mastered quietly (about -38 dB RMS); this brings them level with the mix. */
+const SAMPLE_BOOST = 5;
+const BASE = `${import.meta.env?.BASE_URL ?? '/'}assets/dont-blink/audio/`;
 
 class WebAudioEngine implements AudioOutput {
   private master: GainNode;
@@ -39,8 +42,8 @@ class WebAudioEngine implements AudioOutput {
   private samples = new Map<SampleId, AudioBuffer>();
   private loading: Promise<void> | null = null;
   private droneGain: GainNode | null = null;
-  private roomTone: AudioBufferSourceNode | null = null;
   private ambientLevel = 0;
+  private shaper: Float32Array<ArrayBuffer>;
   status: 'loading' | 'ready' | 'fallback' = 'loading';
 
   constructor(private ctx: AudioContext) {
@@ -66,6 +69,11 @@ class WebAudioEngine implements AudioOutput {
     this.effects = ctx.createGain();
     this.effects.gain.value = 1;
     this.effects.connect(this.master);
+
+    // Shared hard-clipping curve for screams and growls.
+    this.shaper = new Float32Array(2048);
+    for (let i = 0; i < this.shaper.length; i++) { const x = (i / 1024) - 1; this.shaper[i] = Math.tanh(x * 9); }
+    this.startDrone();
   }
 
   preload(): Promise<void> {
@@ -77,18 +85,11 @@ class WebAudioEngine implements AudioOutput {
           return this.ctx.decodeAudioData(await res.arrayBuffer());
         };
         const ids = Object.keys(SAMPLE_FILES) as SampleId[];
-        const [room, ...buffers] = await Promise.all([load('room-tone.wav'), ...ids.map((id) => load(SAMPLE_FILES[id]))]);
+        const buffers = await Promise.all(ids.map((id) => load(SAMPLE_FILES[id])));
         ids.forEach((id, i) => this.samples.set(id, buffers[i]!));
-        const src = this.ctx.createBufferSource();
-        src.buffer = room!;
-        src.loop = true; // 18 s seamless loop: the only loop in the room
-        src.connect(this.ambient);
-        src.start();
-        this.roomTone = src;
         this.status = 'ready';
       } catch {
-        this.status = 'fallback';
-        this.startDrone();
+        this.status = 'fallback'; // synthesized sounds still play; sample cues are skipped
       }
       this.setAmbient(this.ambientLevel);
     })();
@@ -105,8 +106,7 @@ class WebAudioEngine implements AudioOutput {
 
   setAmbient(level: number): void {
     this.ambientLevel = Math.max(0, level);
-    const scale = this.roomTone ? 1 : DRONE_NORMAL;
-    this.ambient.gain.setTargetAtTime(this.ambientLevel * scale, this.ctx.currentTime, 0.4);
+    this.ambient.gain.setTargetAtTime(this.ambientLevel * DRONE_NORMAL, this.ctx.currentTime, 0.4);
   }
 
   play(sound: SoundId, gain: number, durationMs: number): () => void {
@@ -124,11 +124,19 @@ class WebAudioEngine implements AudioOutput {
       const src = add(this.ctx.createBufferSource());
       src.buffer = buf;
       src.connect(out);
-      out.gain.setValueAtTime(gain, t);
+      out.gain.setValueAtTime(gain * SAMPLE_BOOST, t);
     } else switch (sound) {
       case 'whisper': this.whisper(out, add, t, dur, gain); break;
       case 'voice': this.voice(out, add, t, dur, gain); break;
       case 'flatline': this.flatline(out, add, t, dur, gain); break;
+      case 'wind': this.wind(out, add, t, dur, gain); break;
+      case 'scream': this.scream(out, add, t, dur, gain, false); break;
+      case 'screech': this.scream(out, add, t, dur, gain, true); break;
+      case 'creak': this.creak(out, add, t, dur, gain); break;
+      case 'clank': this.clank(out, add, t, dur, gain); break;
+      case 'scuttle': this.scuttle(out, add, t, dur, gain); break;
+      case 'growl': this.growl(out, add, t, dur, gain); break;
+      case 'buzz': this.buzz(out, add, t, dur, gain); break;
     }
     sources.forEach((s) => s.start(t));
     sources.forEach((s) => s.stop(t + dur + 0.1));
@@ -170,7 +178,7 @@ class WebAudioEngine implements AudioOutput {
     p.linearRampToValueAtTime(0, t + dur);
   }
 
-  /** Fallback when the room tone cannot be loaded: a low, slowly beating drone. */
+  /** The bed under everything: a low, slowly beating drone. Its gain is the ambient level. */
   private startDrone(): void {
     if (this.droneGain) return;
     this.droneGain = this.ctx.createGain();
@@ -259,5 +267,221 @@ class WebAudioEngine implements AudioOutput {
     const o = add(this.osc('sine', 1000));
     o.connect(out);
     this.env(out.gain, t, dur, gain, 0.01, 0.4);
+  }
+
+  // ---- new horror sounds ---------------------------------------------------------
+  private distort(): WaveShaperNode {
+    const w = this.ctx.createWaveShaper();
+    w.curve = this.shaper;
+    w.oversample = '4x';
+    return w;
+  }
+
+  /** Wind through the gate: two noise bands that wander, gusting, drifting between the ears. */
+  private wind(out: GainNode, add: <T extends AudioScheduledSourceNode>(s: T) => T, t: number, dur: number, gain: number) {
+    const pan = this.ctx.createStereoPanner();
+    pan.pan.setValueAtTime(-0.6, t);
+    pan.pan.linearRampToValueAtTime(0.6, t + dur);
+    pan.connect(out);
+    [[380, 1.2, 0.7], [1600, 9, 0.35]].forEach(([f, q, g]) => {
+      const n = add(this.noiseSource());
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = q!;
+      for (let k = 0; k <= dur; k += 0.4) bp.frequency.setTargetAtTime(f! * (0.6 + Math.random() * 0.9), t + k, 0.3); // howl wanders
+      const gg = this.ctx.createGain();
+      for (let k = 0; k <= dur; k += 0.5) gg.gain.setTargetAtTime(g! * (0.35 + Math.random() * 0.65), t + k, 0.25); // gusts
+      n.connect(bp).connect(gg).connect(pan);
+    });
+    this.env(out.gain, t, dur, gain, 0.8, 1.2);
+  }
+
+  /**
+   * The scream: three distorted saw voices through vocal formants, a rising-then-falling contour with
+   * wide vibrato, ring-modulated for something not human, plus a rasp of noise and a sub hit.
+   * The screech is the short, high version used for the face at the bars.
+   */
+  private scream(out: GainNode, add: <T extends AudioScheduledSourceNode>(s: T) => T, t: number, dur: number, gain: number, short: boolean) {
+    const base = short ? 760 : 480;
+    const mix = this.ctx.createGain();
+    mix.gain.value = 0.5;
+    const ring = this.ctx.createGain();
+    ring.gain.value = 0;
+    const ringOsc = add(this.osc('sine', short ? 93 : 67));
+    ringOsc.connect(ring.gain);
+    const dist = this.distort();
+    mix.connect(dist).connect(ring);
+    const formants = this.ctx.createGain();
+    formants.gain.value = 0.9;
+    [900, 1500, 2900].forEach((f, i) => {
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = f;
+      bp.Q.value = 3;
+      const g = this.ctx.createGain();
+      g.gain.value = [1, 0.8, 0.55][i]!;
+      ring.connect(bp).connect(g).connect(formants);
+    });
+    // a bit of the raw distorted signal on top keeps it harsh
+    const raw = this.ctx.createGain();
+    raw.gain.value = 0.25;
+    ring.connect(raw).connect(out);
+    formants.connect(out);
+    [1, 1.19, 1.5].forEach((ratio) => {
+      const o = add(this.osc('sawtooth', base * ratio));
+      const p = o.frequency;
+      p.setValueAtTime(base * ratio * 0.7, t);
+      p.exponentialRampToValueAtTime(base * ratio * 1.9, t + 0.12);           // the shriek
+      p.exponentialRampToValueAtTime(base * ratio * 0.55, t + dur);            // falling, dying
+      const vib = add(this.osc('sine', 7 + Math.random() * 3));
+      const depth = this.ctx.createGain();
+      depth.gain.value = base * ratio * 0.06;
+      vib.connect(depth).connect(p);
+      o.connect(mix);
+    });
+    const rasp = add(this.noiseSource());
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 1800;
+    const rg = this.ctx.createGain();
+    rg.gain.setValueAtTime(0.6, t);
+    rg.gain.exponentialRampToValueAtTime(0.05, t + dur);
+    rasp.connect(hp).connect(rg).connect(out);
+    if (!short) {
+      const sub = add(this.osc('sine', 70));
+      sub.frequency.setValueAtTime(90, t);
+      sub.frequency.exponentialRampToValueAtTime(30, t + 0.6);
+      const sg = this.ctx.createGain();
+      sg.gain.setValueAtTime(1.2, t);
+      sg.gain.exponentialRampToValueAtTime(0.001, t + 0.7);
+      sub.connect(sg).connect(out);
+    }
+    out.gain.setValueAtTime(0, t);
+    out.gain.linearRampToValueAtTime(gain * 1.4, t + 0.015);                  // instant attack
+    out.gain.setValueAtTime(gain * 1.4, t + dur * 0.55);
+    out.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  }
+
+  /** The gate creaking: stick-slip, a low buzz whose pitch jumps irregularly, through a resonant filter. */
+  private creak(out: GainNode, add: <T extends AudioScheduledSourceNode>(s: T) => T, t: number, dur: number, gain: number) {
+    const o = add(this.osc('sawtooth', 60));
+    let k = 0;
+    while (k < dur) {
+      o.frequency.setValueAtTime(35 + Math.random() * 70, t + k);
+      k += 0.025 + Math.random() * 0.07;
+    }
+    const res = this.ctx.createBiquadFilter();
+    res.type = 'bandpass';
+    res.Q.value = 14;
+    res.frequency.setValueAtTime(700, t);
+    res.frequency.linearRampToValueAtTime(1300, t + dur);
+    const am = this.ctx.createGain();
+    for (let j = 0; j < dur; j += 0.06) am.gain.setValueAtTime(Math.random() < 0.8 ? 0.4 + Math.random() * 0.6 : 0.05, t + j);
+    o.connect(res).connect(am).connect(out);
+    const body = this.ctx.createBiquadFilter();
+    body.type = 'lowpass';
+    body.frequency.value = 300;
+    o.connect(body).connect(am);
+    this.env(out.gain, t, dur, gain * 0.32, 0.05, 0.3);
+  }
+
+  /** Iron and chain: a few inharmonic metallic strikes with fast decay. */
+  private clank(out: GainNode, add: <T extends AudioScheduledSourceNode>(s: T) => T, t: number, dur: number, gain: number) {
+    const hits = [0, 0.11 + Math.random() * 0.05, 0.27 + Math.random() * 0.08, 0.5 + Math.random() * 0.2];
+    hits.filter((h) => h < dur).forEach((h, n) => {
+      const strength = n === 0 ? 1 : 0.55 / n;
+      [1, 2.76, 5.4, 8.93].forEach((r, i) => {
+        const o = add(this.osc(i === 0 ? 'triangle' : 'sine', 210 * r * (0.97 + Math.random() * 0.06)));
+        const g = this.ctx.createGain();
+        g.gain.value = 0; // silent until its strike (a GainNode starts at 1 otherwise)
+        g.gain.setValueAtTime(0, t + h);
+        g.gain.linearRampToValueAtTime(strength * [0.5, 0.33, 0.2, 0.12][i]!, t + h + 0.002);
+        g.gain.exponentialRampToValueAtTime(0.0005, t + h + 0.5 / (i + 1));
+        o.connect(g).connect(out);
+      });
+    });
+    out.gain.setValueAtTime(gain, t);
+  }
+
+  /** Scuttling: clicks of claws on concrete, getting faster, over a low rumble. */
+  private scuttle(out: GainNode, add: <T extends AudioScheduledSourceNode>(s: T) => T, t: number, dur: number, gain: number) {
+    const n = add(this.noiseSource());
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 2600;
+    bp.Q.value = 2;
+    const clicks = this.ctx.createGain();
+    clicks.gain.value = 0;
+    let k = 0, gap = 0.09;
+    while (k < dur) {
+      clicks.gain.setValueAtTime(0.9, t + k);
+      clicks.gain.setValueAtTime(0, t + k + 0.012);
+      k += gap * (0.6 + Math.random() * 0.8);
+      gap = Math.max(0.03, gap * 0.93); // it speeds up as it comes closer
+    }
+    const pan = this.ctx.createStereoPanner();
+    pan.pan.setValueAtTime(-0.3, t);
+    pan.pan.linearRampToValueAtTime(0, t + dur);
+    n.connect(bp).connect(clicks).connect(pan).connect(out);
+    const rumble = add(this.osc('sawtooth', 48));
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 180;
+    const rg = this.ctx.createGain();
+    rg.gain.setValueAtTime(0.2, t);
+    rg.gain.linearRampToValueAtTime(0.7, t + dur);
+    rumble.connect(lp).connect(rg).connect(out);
+    out.gain.setValueAtTime(0, t);
+    out.gain.linearRampToValueAtTime(gain * 0.45, t + dur * 0.9); // louder as it gets closer
+  }
+
+  /** A low, wet growl from the dark, slowly rising. */
+  private growl(out: GainNode, add: <T extends AudioScheduledSourceNode>(s: T) => T, t: number, dur: number, gain: number) {
+    const o = add(this.osc('sawtooth', 58));
+    o.frequency.setValueAtTime(52, t);
+    o.frequency.linearRampToValueAtTime(74, t + dur);
+    const rough = add(this.osc('square', 27));
+    const ra = this.ctx.createGain();
+    ra.gain.value = 0.5;
+    const am = this.ctx.createGain();
+    am.gain.value = 0.5;
+    rough.connect(ra).connect(am.gain);
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 420;
+    o.connect(this.distort()).connect(am).connect(lp).connect(out);
+    const n = add(this.noiseSource());
+    const nb = this.ctx.createBiquadFilter();
+    nb.type = 'bandpass';
+    nb.frequency.value = 300;
+    nb.Q.value = 1.5;
+    const ng = this.ctx.createGain();
+    ng.gain.value = 0.25;
+    n.connect(nb).connect(ng).connect(am);
+    this.env(out.gain, t, dur, gain * 0.1, dur * 0.6, 0.2);
+  }
+
+  /** Failing lights: mains hum with crackle and sudden zaps. */
+  private buzz(out: GainNode, add: <T extends AudioScheduledSourceNode>(s: T) => T, t: number, dur: number, gain: number) {
+    const hum = add(this.osc('square', 100));
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 900;
+    const hg = this.ctx.createGain();
+    for (let k = 0; k < dur; k += 0.05) hg.gain.setValueAtTime(Math.random() < 0.15 ? 0 : 0.05 + Math.random() * 0.04, t + k);
+    hum.connect(lp).connect(hg).connect(out);
+    const n = add(this.noiseSource());
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 2500;
+    const zap = this.ctx.createGain();
+    zap.gain.value = 0;
+    for (const z of [0.6, 1.15, 2.1, Math.random() * dur, Math.random() * dur]) {
+      if (z >= dur) continue;
+      zap.gain.setValueAtTime(0.35, t + z);
+      zap.gain.exponentialRampToValueAtTime(0.01, t + z + 0.12);
+    }
+    n.connect(hp).connect(zap).connect(out);
+    this.env(out.gain, t, dur, gain, 0.02, 0.2);
   }
 }

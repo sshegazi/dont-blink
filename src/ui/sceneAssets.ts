@@ -2,17 +2,15 @@ import { useSyncExternalStore } from 'react';
 import { audio } from '../runtime';
 
 /**
- * Preloads the glass room before the timer may start (brief: "Preload the room and both poses
- * before starting the timer"). Images are decoded, sounds are decoded by the audio engine.
- * Loading starts when this module is imported (app start); the countdown waits for it.
+ * Preloads the monster faces and the recorded sounds before the timer may start, so the first
+ * jumpscare is never late or blank. Loading starts when this module is imported (app start);
+ * the countdown waits for it.
  */
-const BASE = `${import.meta.env.BASE_URL}assets/dont-blink/glass/art/`;
+const BASE = `${import.meta.env.BASE_URL}assets/dont-blink/monsters/`;
 export const ART = {
-  room: `${BASE}room.webp`,
-  listening: `${BASE}hollow-listening.webp`,
-  contact: `${BASE}hollow-contact.webp`,
-  lampDip: `${BASE}lamp-dip.webp`,
-  mist: `${BASE}pane-mist.webp`,
+  faceFolded: `${BASE}face-folded.webp`,
+  faceHollow: `${BASE}face-hollow.webp`,
+  crawler: `${BASE}crawler.webp`,
 } as const;
 
 type Status = 'loading' | 'ready' | 'error';

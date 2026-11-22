@@ -9,16 +9,16 @@ import { EVENT_FRAMES, type EventFrame } from '../kb/eventFrames';
  *         It is the worst case for the Director, NOT a prediction of what a human will do.
  *
  * State: the player's pressure ("strain", 0..1), which events are cooling down, recent history,
- * the glass-room scene (who is in the pane, whether the close contact is spent, how long the room
- * still needs to settle) and the score so far. Utility at a leaf = accumulated score. Each round:
+ * the scene (the gate: closed, ajar or open; whether the climax is spent; how long the room still
+ * needs to settle) and the score so far. Utility at a leaf = accumulated score. Each round:
  *   + pace fit    : how close pressure ends to the target for the current threat level
  *   + variety     : a different category from last round
  *   + quiet       : waiting right after an event (the room is allowed to settle)
  *   - repetition  : the same event again within the last 6 rounds
  *   - overload    : pressure above 0.9 (unfair: the player cannot respond)
- *   - spent       : using the close contact when this participant already had it last attempt
- * A Hollow in the pane keeps applying pressure every round, even when the Director waits
- * (presence), so waiting is a real option once someone is at the glass.
+ *   - spent       : using the climax when this participant already had it last attempt
+ * An open or ajar gate keeps applying pressure every round, even when the Director waits
+ * (presence: the dark doorway is a threat in itself), so waiting is a real option.
  *
  * ALL NUMBERS ARE DESIGN ASSUMPTIONS, not measurements.
  */
@@ -40,10 +40,8 @@ export interface ModelParams {
   habituation: number;
   overloadAt: number;
   rewards: { variety: number; repetition: number; overload: number; quiet: number };
-  /** Pressure per round from a Hollow in the pane, by pose. */
-  presence: { listening: number; contact: number };
-  /** Rounds after a sighting before contact is allowed (no snapping between poses). */
-  noSnapRounds: number;
+  /** Pressure per round from the gate standing ajar or open. */
+  presence: { ajar: number; open: number };
   /** How many past rounds count for the repetition penalty. */
   memoryRounds: number;
 }
@@ -58,8 +56,7 @@ export const DEFAULT_PARAMS: ModelParams = {
   habituation: 0.7,
   overloadAt: 0.9,
   rewards: { variety: 0.2, repetition: 0.5, overload: 1.5, quiet: 0.35 },
-  presence: { listening: 0.07, contact: 0.11 },
-  noSnapRounds: 2,
+  presence: { ajar: 0.05, open: 0.09 },
   memoryRounds: 6,
 };
 
@@ -84,10 +81,8 @@ export interface DState {
   lastCategory: string;
   /** The Director's move awaiting the player's response, or null. */
   pending: string | null;
-  pane: 'empty' | 'listening' | 'contact';
-  /** Rounds since the pane last changed. */
-  paneAge: number;
-  closeSpent: boolean;
+  gate: 'closed' | 'ajar' | 'open';
+  climaxSpent: boolean;
   /** Rounds of quiet still needed before the next event (room settling). */
   settle: number;
 }
@@ -103,11 +98,11 @@ export interface RootInput {
   executedAgoMs: Readonly<Record<string, number>>;
   recent?: string[];
   lastCategory?: string;
-  /** Glass-room scene from the Knowledge Base. */
-  pane?: 'empty' | 'listening' | 'contact';
-  closeSpent?: boolean;
-  /** Penalty for the contact family this run (this participant had it on their last attempt). */
-  closePenalty?: number;
+  /** The gate, from the Knowledge Base. */
+  gate?: 'closed' | 'ajar' | 'open';
+  climaxSpent?: boolean;
+  /** Penalty for the climax this run (this participant had it on their last attempt). */
+  climaxPenalty?: number;
 }
 
 export class DirectorModel implements AdversarialGame<DState, string> {
@@ -130,9 +125,8 @@ export class DirectorModel implements AdversarialGame<DState, string> {
       recent: [...(this.input.recent ?? [])].slice(-this.params.memoryRounds),
       lastCategory: this.input.lastCategory ?? 'none',
       pending: null,
-      pane: this.input.pane ?? 'empty',
-      paneAge: this.params.noSnapRounds, // the KB already enforced the root; deeper plies start free
-      closeSpent: this.input.closeSpent ?? false,
+      gate: this.input.gate ?? 'closed',
+      climaxSpent: this.input.climaxSpent ?? false,
       settle: 0,
     };
   }
@@ -162,8 +156,8 @@ export class DirectorModel implements AdversarialGame<DState, string> {
 
   /** The same scene rules as the Knowledge Base, applied inside the search tree. */
   private sceneAllows(s: DState, f: EventFrame): boolean {
-    if (f.family === 'sighting') return s.pane === 'empty';
-    if (f.family === 'contact') return !s.closeSpent && !(s.pane === 'listening' && s.paneAge < this.params.noSnapRounds);
+    if (f.family === 'gate') return s.gate !== 'open' && (f.id !== 'gate_creak' || s.gate === 'closed');
+    if (f.family === 'climax') return !s.climaxSpent;
     return true;
   }
 
@@ -184,9 +178,9 @@ export class DirectorModel implements AdversarialGame<DState, string> {
       effect = frame.baseStrain * p.gain * this.input.sensitivity * habit * (response ? dampening(response, frame) : 1);
     }
     const shed = p.recovery + (frame ? 0 : p.waitRecovery);
-    // Whoever is in the pane after this move keeps pressing on the player, every round.
-    const paneAfter = frame?.family === 'contact' ? 'contact' : frame?.family === 'sighting' && s.pane === 'empty' ? 'listening' : s.pane;
-    const presence = paneAfter === 'empty' ? 0 : p.presence[paneAfter] * this.input.sensitivity;
+    // An ajar or open gate keeps pressing on the player, every round.
+    const gateAfter = this.gateAfter(s, frame);
+    const presence = gateAfter === 'closed' ? 0 : p.presence[gateAfter] * this.input.sensitivity;
     const strain = clamp01(s.strain - shed + effect + presence + (response ? RESPONSE_COST[response] : 0));
     const target = p.targetByRank[Math.max(0, Math.min(p.targetByRank.length - 1, this.input.threatRank))]!;
     const pace = Math.max(-1, 1 - 2 * Math.abs(strain - target));
@@ -195,7 +189,7 @@ export class DirectorModel implements AdversarialGame<DState, string> {
     const overload = strain > p.overloadAt ? -p.rewards.overload : 0;
     const last = s.recent[s.recent.length - 1];
     const quiet = !frame && last !== undefined && last !== WAIT ? p.rewards.quiet : 0;
-    const spent = frame?.family === 'contact' ? -(this.input.closePenalty ?? 0) : 0;
+    const spent = frame?.family === 'climax' ? -(this.input.climaxPenalty ?? 0) : 0;
     return { strain, pace, variety, repetition, overload, quiet, spent };
   }
 
@@ -216,11 +210,15 @@ export class DirectorModel implements AdversarialGame<DState, string> {
     };
   }
 
-  private nextScene(s: DState, frame: EventFrame | undefined): Pick<DState, 'pane' | 'paneAge' | 'closeSpent' | 'settle'> {
+  private gateAfter(s: DState, frame: EventFrame | undefined): DState['gate'] {
+    if (frame?.family === 'climax') return 'open';
+    if (frame?.id === 'gate_creak' && s.gate === 'closed') return 'ajar';
+    return s.gate;
+  }
+
+  private nextScene(s: DState, frame: EventFrame | undefined): Pick<DState, 'gate' | 'climaxSpent' | 'settle'> {
     const settle = frame ? Math.ceil((frame.durationMs + frame.settleMs) / this.params.roundMs) - 1 : Math.max(0, s.settle - 1);
-    if (frame?.family === 'contact') return { pane: 'contact', paneAge: 0, closeSpent: true, settle };
-    if (frame?.family === 'sighting' && s.pane === 'empty') return { pane: 'listening', paneAge: 0, closeSpent: s.closeSpent, settle };
-    return { pane: s.pane, paneAge: s.paneAge + 1, closeSpent: s.closeSpent, settle };
+    return { gate: this.gateAfter(s, frame), climaxSpent: s.climaxSpent || frame?.family === 'climax', settle };
   }
 
   /** Rounds still blocked at the NEXT decision after playing f now (it ran one round ago by then). */

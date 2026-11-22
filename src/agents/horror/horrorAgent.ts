@@ -3,7 +3,7 @@ import { systemClock, type Clock } from '../../core/clock';
 import { DEFAULT_SETTINGS, type Settings } from '../../core/config';
 import type { ThreatLevel } from '../../core/events';
 import { EVENT_FRAMES } from '../../ai/kb/eventFrames';
-import { HORROR_SCRIPTS, ELIMINATION_SOUND, type Cue, type VisualEffect, type PaneState, type LampState } from './horrorLibrary';
+import { HORROR_SCRIPTS, ELIMINATION_SOUND, type Cue, type VisualEffect, type GateState } from './horrorLibrary';
 import { FlashLimiter } from './flashLimiter';
 import { realScheduler, type Scheduler } from './scheduler';
 import type { AudioOutput } from './audio';
@@ -28,9 +28,9 @@ export interface HorrorLogEntry {
   detail: string;
 }
 
-/** The persistent state of the glass room. Outlives events; cleared when a run ends. */
-export interface SceneState { pane: PaneState; lamp: LampState; mist: number }
-export const EMPTY_SCENE: SceneState = { pane: 'empty', lamp: 'normal', mist: 0 };
+/** The persistent scene: the gate and the darkness. Outlives events; reset when a run ends. */
+export interface SceneState { gate: GateState; dark: number }
+export const EMPTY_SCENE: SceneState = { gate: 'closed', dark: 0 };
 
 export interface HorrorSnapshot {
   scene: SceneState;
@@ -61,7 +61,7 @@ const AMBIENT_BY_THREAT: Record<ThreatLevel, number> = { CALM: 0.85, UNEASY: 0.9
  * Horror Agent: the EXECUTOR. The Director chooses an event; this agent plays it.
  *
  * Percepts: HORROR_EVENT_SELECTED, PHASE_CHANGED, THREAT_LEVEL_CHANGED, TRACKING_LOST, FACE_DETECTED.
- * Actions:  the persistent glass-room scene (pane, far lamp, mist) and SCENE_CHANGED on the bus,
+ * Actions:  the persistent scene (the gate, the darkness) and SCENE_CHANGED on the bus,
  *           transient visual cues, sounds, room-tone level, HORROR_EVENT_STARTED / _COMPLETED.
  *
  * Its own safety rules (it never trusts the selector blindly):
@@ -70,7 +70,7 @@ const AMBIENT_BY_THREAT: Record<ThreatLevel, number> = { CALM: 0.85, UNEASY: 0.9
  *  - every flash goes through the FlashLimiter (max N per second), reduced effects never flash;
  *  - tracking loss cancels the running event and silences the room (effects freeze with the timer);
  *  - leaving the run (blink, voided run) cancels everything at once, stops sounds and clears the room;
- *  - reduced effects play the event's gentler script when it has one (no impact, softer breath).
+ *  - reduced effects play the event's gentler script when it has one (no flashes, softer screams).
  * It never touches blink handling: that is the Orchestrator's fast path.
  */
 export class HorrorAgent {
@@ -217,10 +217,9 @@ export class HorrorAgent {
       this.stops.push(this.deps.audio.play(cue.sound, cue.gain * this.settings.intensityScale, cue.durationMs));
     } else if (cue.kind === 'scene') {
       const next = { ...this.scene };
-      // No snapping back: a listening pose never replaces contact.
-      if (cue.pane && !(cue.pane === 'listening' && next.pane === 'contact')) next.pane = cue.pane;
-      if (cue.lamp) next.lamp = cue.lamp === 'toggle' ? (next.lamp === 'normal' ? 'dipped' : 'normal') : cue.lamp;
-      if (cue.mist !== undefined) next.mist = cue.mist;
+      // The gate never closes again during a run: 'ajar' never replaces 'open'.
+      if (cue.gate && !(cue.gate !== 'open' && next.gate === 'open')) next.gate = cue.gate;
+      if (cue.dark !== undefined) next.dark = Math.max(0, Math.min(1, cue.dark));
       this.setScene(next, !this.current.preview);
     } else {
       this.ambientOverride = cue.level;
@@ -231,7 +230,7 @@ export class HorrorAgent {
 
   /** Changes the persistent room. Announced on the bus during runs (previews stay local). */
   private setScene(next: SceneState, announce: boolean): void {
-    const same = next.pane === this.scene.pane && next.lamp === this.scene.lamp && next.mist === this.scene.mist;
+    const same = next.gate === this.scene.gate && next.dark === this.scene.dark;
     this.scene = next;
     if (!same && announce) this.bus.emit('SCENE_CHANGED', { ...next });
   }
