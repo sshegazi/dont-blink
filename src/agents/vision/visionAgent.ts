@@ -3,6 +3,9 @@ import type { EventBus } from '../../core/eventBus';
 import { DEFAULT_SETTINGS } from '../../core/config';
 import { BlinkDetector, type DetectorEvent } from './blinkDetector';
 import { Calibrator, type CalibrationStatus } from './calibrator';
+import { SimulatedParticipant, type SimProfile, type SimProfileId } from './simulatedParticipant';
+import { drawSimulatedFace } from './simulatedFace';
+import { seededRng } from '../../core/random';
 
 export interface VisionStatus {
   camera: 'off' | 'starting' | 'on' | 'error';
@@ -23,7 +26,15 @@ export interface VisionStatus {
   calibration: CalibrationStatus;
   calibrated: boolean;
   armed: boolean;
+  /** True while the source is a simulated participant (demo mode) instead of the webcam. */
+  simulated: boolean;
+  simProfile: SimProfileId | '';
 }
+
+export interface SimulationOptions { profile?: SimProfileId; seed?: number; override?: Partial<SimProfile>; awayBudgetMs?: number }
+
+/** One measured frame, from the camera or from the simulation. */
+interface MeasuredFrame { faceFound: boolean; offAxis: boolean; faceWidth: number; left: number; right: number }
 
 /** Friendly text for the ways a webcam request can fail. Pure, so it is unit-tested. */
 export function describeCameraError(err: unknown): string {
@@ -65,12 +76,17 @@ export class VisionAgent {
   private lightStamp = 0;
   private openStamp = 0;
   private lastPublish = 0;
+  /** Demo mode: a simulated participant stands in for the webcam. */
+  private sim: SimulatedParticipant | null = null;
+  private simTimer = 0;
+  private simNow = 0;
   private lightCanvas = document.createElement('canvas');
   private listeners = new Set<() => void>();
   private status: VisionStatus = {
     camera: 'off', model: 'idle', error: '', faceFound: false, offAxis: false, tracked: false,
     positionOk: false, faceWidth: 0, left: 0, right: 0, stability: 0, brightness: 0, fps: 0,
     threshold: this.cfg.threshold, calibration: IDLE_CAL, calibrated: false, armed: false,
+    simulated: false, simProfile: '',
   };
 
   constructor(private bus: EventBus) {
@@ -79,6 +95,36 @@ export class VisionAgent {
     this.lightCanvas.width = 16;
     this.lightCanvas.height = 12;
     this.setVisible(false);
+    // A simulated participant is frightened by what happens on screen, like a person would be. It only
+    // listens to the bus; the horror event library is not imported here.
+    bus.on('HORROR_EVENT_STARTED', ({ durationMs }) => {
+      this.sim?.scare(Math.min(2, Math.max(0.4, durationMs / 4000)));
+    });
+  }
+
+  /**
+   * Chooses the source of frames: a simulated participant (options) or the webcam (null). Only possible
+   * while the source is off. Returns false when it is not.
+   */
+  useSimulation(opts: SimulationOptions | null): boolean {
+    if (this.running || this.status.camera === 'starting') return false;
+    this.sim = opts ? new SimulatedParticipant(this.cfg, seededRng(opts.seed ?? Date.now()), { profile: opts.profile, override: opts.override, awayBudgetMs: opts.awayBudgetMs }) : null;
+    this.set({ simulated: !!this.sim, simProfile: this.sim?.profile.id ?? '' }, true);
+    return true;
+  }
+
+  /**
+   * Processes one simulated frame at time `t` (ms). A timer calls this about 30 times a second while the
+   * simulation runs; tests call it directly with times they control.
+   */
+  stepSimulation(t: number): void {
+    const sim = this.sim;
+    if (!sim || !this.running) return;
+    this.simNow = t;
+    const f = sim.frame(t);
+    if (!this.processFrame(t, f)) return;
+    const ctx = this.canvas.getContext('2d');
+    if (ctx) drawSimulatedFace(ctx, this.canvas.width, this.canvas.height, f, this.detector.getThreshold());
   }
 
   subscribe = (l: () => void): (() => void) => {
@@ -90,6 +136,7 @@ export class VisionAgent {
   /** Loads the face model, then asks for the camera. Must be called from a click (user gesture). */
   async start(): Promise<void> {
     if (this.running || this.status.camera === 'starting') return;
+    if (this.sim) { this.startSimulation(); return; }
     this.set({ camera: 'starting', error: '' }, true);
     try {
       await this.ensureModel();
@@ -121,10 +168,22 @@ export class VisionAgent {
     this.raf = requestAnimationFrame(this.loop);
   }
 
+  private startSimulation(): void {
+    this.canvas.width = 640;
+    this.canvas.height = 480;
+    this.running = true;
+    this.simNow = performance.now();
+    this.setVisible(true);
+    this.set({ camera: 'on', error: '' }, true);
+    this.simTimer = window.setInterval(() => this.stepSimulation(performance.now()), 33);
+  }
+
   /** Turns the camera fully off. The status shows camera: off. */
   stop(): void {
     this.running = false;
     cancelAnimationFrame(this.raf);
+    if (this.simTimer) { window.clearInterval(this.simTimer); this.simTimer = 0; }
+    this.sim?.end();
     this.releaseCamera();
     this.setVisible(false);
     this.calibrating = false;
@@ -149,10 +208,12 @@ export class VisionAgent {
   /** From now on a confirmed blink is reported as BLINK_CONFIRMED. */
   arm(): void {
     this.detector.reset();
+    this.sim?.begin(this.simNow);
     this.armed = true;
     this.set({ armed: true }, true);
   }
   disarm(): void {
+    this.sim?.end();
     this.armed = false;
     this.set({ armed: false }, true);
   }
@@ -209,14 +270,26 @@ export class VisionAgent {
         offAxis = Math.abs(yaw) > this.cfg.maxOffAxisYaw;
       }
     }
-    const faceFound = !!lm;
+    if (!this.processFrame(t, { faceFound: !!lm, offAxis, faceWidth, left, right })) return;
+    this.draw(lm, left, right);
+  };
+
+  /**
+   * Everything that happens to one measured frame: tracking statistics, the blink detector, the events,
+   * calibration, the status. The camera and the simulation both end up here, so a simulated participant is
+   * judged by exactly the same rules as a real one. Returns false when an event handler (for example the
+   * blink fast path) has stopped the source, so the caller must not draw.
+   */
+  private processFrame(t: number, m: MeasuredFrame): boolean {
+    const { faceFound, offAxis, faceWidth, left, right } = m;
     const positionOk = faceFound && faceWidth >= this.cfg.minFaceWidth && faceWidth <= this.cfg.maxFaceWidth;
 
     this.trackStats(t, faceFound);
     const events = this.detector.process({ t, faceFound, offAxis, left, right });
     this.forward(events, t, left, right);
-    if (!this.running) return; // an event handler (e.g. the blink fast path) may have stopped the camera
+    if (!this.running) return false;
 
+    let justCalibrated = false;
     let cal = this.status.calibration;
     let calibrated = this.status.calibrated;
     let threshold = this.status.threshold;
@@ -234,18 +307,19 @@ export class VisionAgent {
         this.detector.setThreshold(res.threshold);
         threshold = res.threshold;
         calibrated = true;
+        justCalibrated = true;
         this.bus.emit('CALIBRATION_COMPLETE', {
           baselineLeft: res.baselineLeft, baselineRight: res.baselineRight, threshold: res.threshold,
         });
       }
     }
 
-    this.draw(lm, left, right);
     this.set({
       faceFound, offAxis, positionOk, faceWidth, left, right, tracked: this.detector.isTracked,
       calibration: cal, calibrated, threshold,
-    });
-  };
+    }, justCalibrated); // finishing calibration is a milestone, so it is published at once, not on the 10 per second schedule
+    return true;
+  }
 
   private forward(events: DetectorEvent[], t: number, left: number, right: number): void {
     for (const e of events) {
@@ -276,7 +350,7 @@ export class VisionAgent {
     }
     if (t - this.lightStamp >= 500) {
       this.lightStamp = t;
-      this.status = { ...this.status, brightness: this.measureBrightness() };
+      this.status = { ...this.status, brightness: this.sim ? 128 : this.measureBrightness() };
     }
     const found = this.history.filter(Boolean).length;
     this.status = { ...this.status, stability: found / this.history.length };

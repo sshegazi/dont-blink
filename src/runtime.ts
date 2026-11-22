@@ -12,6 +12,7 @@ import { systemClock } from './core/clock';
 import { SettingsStore } from './admin/settingsStore';
 import { PinGate } from './admin/pinGate';
 import { browserKeyValueStore } from './admin/keyValueStore';
+import { DemoController, isUnrecordedRun } from './demo/demoController';
 
 /**
  * Wires the agents to the game once for the whole app.
@@ -31,8 +32,11 @@ export const settingsLoad = settings.load();
 game.setVolume(DEFAULT_SETTINGS.audio.masterVolume); // the game store was created before the saved volume was known
 /** The PIN screen in front of Admin Mode. */
 export const pinGate = new PinGate({ storage: adminStorage, clock: systemClock, defaultPin: () => DEFAULT_SETTINGS.admin.pin });
-/** Testing mode (set in Admin Mode, never saved): runs are played but not stored. */
-const testing = () => DEFAULT_SETTINGS.admin.testingMode;
+/**
+ * Runs that are played but never stored: Admin testing mode (set by hand, never saved) and demo mode
+ * (a simulated participant is never a visitor, so it must not reach the leaderboard).
+ */
+const testing = () => isUnrecordedRun(DEFAULT_SETTINGS.admin.testingMode, vision.getSnapshot().simulated);
 
 export const vision = new VisionAgent(game.bus);
 export const knowledge = new KnowledgeAgent(game.bus, () => game.elapsedMs(), game.getSnapshot().phase);
@@ -49,6 +53,8 @@ export const horror = new HorrorAgent(game.bus, {
 export const orchestrator = new Orchestrator(game, vision, undefined, undefined, true, { testing });
 /** Stores results on this laptop (IndexedDB) and models how long subjects last. */
 export const performanceAgent = new PerformanceAgent(game.bus, openResultStore(), undefined, () => !testing());
+/** Demo mode: plays whole runs with a simulated participant, no webcam needed. Started from Admin Mode. */
+export const demo = new DemoController({ game, vision, cancelRun: () => { orchestrator.adminReset(); } });
 
 // Agent registry: read-only probes the Orchestrator uses for the live status shown on screen.
 const running = () => game.getSnapshot().phase === 'ACTIVE';
@@ -60,7 +66,8 @@ orchestrator.register({
     if (v.camera === 'error' || v.model === 'error') return { state: 'fault', detail: v.error || 'camera or model error' };
     if (orchestrator.getSnapshot()?.feed.stalled) return { state: 'fault', detail: 'camera feed stalled' };
     if (v.camera !== 'on') return { state: 'offline', detail: `camera ${v.camera}` };
-    return v.tracked ? { state: 'online', detail: `tracking (${v.fps} fps)${v.armed ? ', armed' : ''}` } : { state: 'busy', detail: 'searching for a face' };
+    const who = v.simulated ? 'simulated participant' : 'tracking';
+    return v.tracked ? { state: 'online', detail: `${who} (${v.fps} fps)${v.armed ? ', armed' : ''}` } : { state: 'busy', detail: 'searching for a face' };
   },
 });
 orchestrator.register({

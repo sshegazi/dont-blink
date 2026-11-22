@@ -3,6 +3,7 @@ import { pinGate } from '../../runtime';
 import { usePinGate } from '../hooks/useAdmin';
 import { PinScreen } from './PinScreen';
 import { RunControl } from './RunControl';
+import { DemoPanel } from './DemoPanel';
 import { PinChange } from './PinChange';
 import { ResultsAdmin } from './ResultsAdmin';
 import { SettingsAdmin } from './SettingsAdmin';
@@ -42,6 +43,7 @@ export function AdminView({ embedded = false }: { embedded?: boolean }) {
           {gate.usingDefaultPin && <p className="banner" role="alert">This laptop still uses the factory PIN. Change it under "Change PIN" below.</p>}
           <div className="cc-grid">
             <RunControl />
+            <DemoPanel embedded={embedded} />
             <PinChange />
             <div className="cc-wide"><ResultsAdmin /></div>
             <div className="cc-wide"><SettingsAdmin /></div>

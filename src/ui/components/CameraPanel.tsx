@@ -37,7 +37,7 @@ export function CameraPanel({ large = false }: { large?: boolean }) {
         <div className="monitor-feed" ref={host} />
       </div>
       <figcaption className="monitor-bar">
-        <span><i className={`dot${on ? ' dot-live' : ''}`} /> cam 01: {on ? 'live' : 'off'}</span>
+        <span><i className={`dot${on ? ' dot-live' : ''}`} /> cam 01: {on ? (v.simulated ? 'simulated' : 'live') : 'off'}</span>
         <span>{on ? `${v.fps} fps` : 'no signal'}</span>
       </figcaption>
     </figure>
