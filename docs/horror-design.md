@@ -71,7 +71,7 @@ The first version of this event set failed that simulation (no scares and no cli
 
 ## How it was checked
 
-- Unit and integration tests (310): event library timing, flash limits, the scene, the near-blink creep (cooldown, never during an event, never past 3), rules, the model, the full agent loop.
+- Unit and integration tests (358 for the whole project after merging Phase 10): event library timing, flash limits, the scene, the near-blink creep (cooldown, never during an event, never past 3), rules, the model, the full agent loop.
 - Every scare rendered as an exact frozen frame in headless Chrome (WebGL through SwiftShader) via a development-only `debugShow` hook, and checked by eye.
 - The live, agent-driven flow in the same browser: all three big scares break out to full screen and return; 6 flashes, none over the limit; no page errors.
 - Not yet checked: a real GPU, a real webcam with the new feed, real speakers in the exhibition room, and how frightening it is to a person. That needs a playtest.
