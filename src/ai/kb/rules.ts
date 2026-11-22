@@ -50,6 +50,19 @@ export function buildDefaultRules(settings: Settings = DEFAULT_SETTINGS): Rule[]
       conditions: [when('sinceLastEnd', '?a'), when('settleNeeded', '?n'), cmp('?a', '<', '?n'), when('event', '?e')],
       effects: [pat('unavailable', '?e', 'settling')],
     },
+    // ---- Exhibition pacing: a payoff every so often, so a visitor at the booth never gets bored ----
+    ...(['ambient', 'feed'] as const).map((fam): Rule => ({
+      id: `SCARE-DUE-${fam.toUpperCase()}`, stratum: 0,
+      description: `Past CALM, with no jumpscare for ${settings.pacing.scareDueMs / 1000}s, ${fam} teasers step aside: it is time for a scare (or the Watcher).`,
+      conditions: [when('threatRank', '?r'), cmp('?r', '>=', 1), when('sinceScare', '?s'), cmp('?s', '>=', settings.pacing.scareDueMs), when('family', '?e', fam)],
+      effects: [pat('unavailable', '?e', 'scare_due')],
+    })),
+    {
+      id: 'SCARE-DUE-UNFOLD', stratum: 0,
+      description: 'The unfolding thing is a teaser too: it waits while a scare is due.',
+      conditions: [when('threatRank', '?r'), cmp('?r', '>=', 1), when('sinceScare', '?s'), cmp('?s', '>=', settings.pacing.scareDueMs), when('event', 'unfold')],
+      effects: [pat('unavailable', 'unfold', 'scare_due')],
+    },
     {
       id: 'WATCHER-ALREADY-HERE', stratum: 0,
       description: 'The Watcher cannot appear while it is already standing in the corridor.',

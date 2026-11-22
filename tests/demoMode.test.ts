@@ -134,7 +134,9 @@ describe('Vision Agent with a simulated participant', () => {
     w.run(600_000);
     expect(w.game.getSnapshot().phase).toBe('ACTIVE');
     expect(w.history('BLINK_CONFIRMED')).toHaveLength(0);
-    expect(w.history('EYES_CLOSED_CANDIDATE').length).toBeGreaterThan(100); // there were plenty of flickers
+    // there were plenty of flickers: partial lid dips, seen as raised scores on open-eye frames, never as closures
+    const raised = w.history('EYES_OPEN').filter((e) => (e.payload as { left: number }).left > 0.12);
+    expect(raised.length).toBeGreaterThan(20);
     expect(w.history('TRACKING_LOST').length).toBeGreaterThanOrEqual(2); // the total time away is capped so the loss budget is not used up
     expect(w.orch.getSnapshot().feed.stalls).toBe(0); // looking away is not a frozen feed
   });

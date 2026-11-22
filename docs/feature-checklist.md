@@ -33,7 +33,7 @@ A row can carry two marks, for example ✅ and 🟡: the logic is tested, and th
 | Webcam through MediaPipe Face Landmarker (one face, eye blendshapes) | 🟡 | Real-face test passed in Phase 3 on the author's laptop; **not repeated on the current build** |
 | Per-visitor calibration of the open-eye level | ✅ 🟡 | `calibrator` ✅ (restart on blink or lost face, threshold cap, low frame rate) |
 | Position and lighting checks, with hints ("Move closer", "Too dark"...) | 🔶 | In the code and visible on the screen; no automated test for the hint logic |
-| Blink rule: both eyes, enough frames **and** milliseconds, once per run | ✅ | `blinkDetector` (16), including the same result at 15 fps |
+| Blink rule: either eye (winks count), per-eye calibration, deep one-frame closures, fast partial blinks, eyelid gap; once per run | ✅ | `blinkDetector`, `calibrator`; false alarms (one noisy frame, slow squint, drift, lost or turned face) tested; **not yet measured on real faces** |
 | Settle frames after a face appears; head-turn guard | ✅ | `blinkDetector` |
 | **First confirmed blink ends the run immediately; nothing can delay it** | ✅ | `orchestratorPhase7` (runs ended before `emit()` returns), `orchestrator`, `architecture` (only the Orchestrator ends a run) |
 | Tracking loss is never a blink; total loss over 5 s voids the run with no score | ✅ | `orchestrator`, `blinkDetector` |
@@ -121,7 +121,7 @@ A row can carry two marks, for example ✅ and 🟡: the logic is tested, and th
 | Injected clock and seedable randomness | ✅ | Used throughout; every time-based test runs on a fake clock |
 | Hard rules checked on the source text | ✅ | `architecture` (19 tests, 17 mutation checks caught) |
 | Production build | ✅ | `npm run build`, exit 0; two chunks over 500 kB (warning only) |
-| Test suite | ✅ | 387 tests in 23 files, all passing (after the audio overhaul) |
+| Test suite | ✅ | 394 tests in 23 files, all passing (after the audio overhaul, blink detector and pacing changes) |
 | Headless-browser scripts kept in the repository | ❌ | They were run from a scratch folder and are not committed |
 
 ## 9. Not code, and not done yet

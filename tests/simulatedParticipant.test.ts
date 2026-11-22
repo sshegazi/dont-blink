@@ -176,15 +176,15 @@ describe('SimulatedParticipant meets the real blink rule', () => {
       const { events } = drive(p, c, frameMs, 300_000);
       expect(p.stats.twitches).toBeGreaterThan(100);
       expect(count(events, 'BLINK_CONFIRMED')).toBe(0);
-      expect(count(events, 'EYES_CLOSED_CANDIDATE')).toBeGreaterThan(0);
     }
   });
-  it('with a one-frame rule there is no such thing as a sub-blink, so the participant does not twitch', () => {
+  it('even with a one-frame rule, a partial flicker of the lid is not a blink', () => {
     const c = { ...cfg(), minFrames: 1 };
     const p = make(22, { override: only({ twitchRate: 3 }) }, c);
     p.begin(0);
-    drive(p, c, 33, 60_000);
-    expect(p.stats.twitches).toBe(0);
+    const { events } = drive(p, c, 33, 120_000);
+    expect(p.stats.twitches).toBeGreaterThan(50);
+    expect(count(events, 'BLINK_CONFIRMED')).toBe(0);
   });
   it('looking away is tracking loss and never a blink', () => {
     const p = make(31, { override: only({ lookAwayPerMin: 30 }), awayBudgetMs: 60_000 });

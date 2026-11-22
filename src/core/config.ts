@@ -4,7 +4,17 @@ export interface Settings {
   blink: {
     /** Eye-closure score (0 open .. 1 closed) at or above which an eye counts as closed. */
     threshold: number;
-    /** Consecutive frames both eyes must be closed. */
+    /** Either eye closing counts (a wink is a blink). Off = both eyes must close. */
+    winks: boolean;
+    /** A quick rise of at least this above the eye's own open level counts as closed (fast, partial blinks). */
+    jump: number;
+    /** This far past the threshold (or past the jump) is unmistakable: one frame is enough. */
+    deepMargin: number;
+    /** Eyelid gap below this share of the calibrated open gap counts as closed. */
+    earClosed: number;
+    /** How fast each eye's open level follows slow changes (per frame, 0..1). */
+    baselineRate: number;
+    /** Consecutive closed frames needed when the closure is not unmistakable. */
     minFrames: number;
     /** ...and for at least this long, so frame rate cannot change the rule. */
     minDurationMs: number;
@@ -48,6 +58,13 @@ export interface Settings {
     /** Camera feed silent this long during a run = frozen feed, treated like tracking loss. */
     stallMs: number;
   };
+  pacing: {
+    /**
+     * Exhibition pacing: once the run is past CALM, if no jumpscare has happened for this long (or none
+     * yet), the teaser events step aside so the Director must choose a scare, the Watcher, or waiting.
+     */
+    scareDueMs: number;
+  };
   climax: {
     /** The climax (the approach) needs tracking to have been stable this long. */
     stableTrackingMs: number;
@@ -64,18 +81,20 @@ export const HARD_MAX_FLASHES_PER_SECOND = 3;
 export function factorySettings(): Settings {
   return {
     blink: {
-      threshold: 0.5, minFrames: 2, minDurationMs: 60, trackingGraceMs: 400, settleFrames: 3,
-      openCeiling: 0.45, calibrationMs: 2500, calibrationMinSamples: 25, thresholdMargin: 0.25,
-      maxThreshold: 0.85, maxOffAxisYaw: 0.35, minFaceWidth: 0.2, maxFaceWidth: 0.65, lossBudgetMs: 5000,
+      threshold: 0.42, winks: true, jump: 0.28, deepMargin: 0.15, earClosed: 0.6, baselineRate: 0.12,
+      minFrames: 2, minDurationMs: 0, trackingGraceMs: 400, settleFrames: 3,
+      openCeiling: 0.4, calibrationMs: 2500, calibrationMinSamples: 25, thresholdMargin: 0.18,
+      maxThreshold: 0.6, maxOffAxisYaw: 0.35, minFaceWidth: 0.2, maxFaceWidth: 0.65, lossBudgetMs: 5000,
     },
     audio: { masterVolume: 0.5, maxVolume: 0.8 },
     horror: { intensityScale: 1, maxFlashesPerSecond: 3 },
     difficulty: { tiers: [
-      { level: 'CALM', fromMs: 0 }, { level: 'UNEASY', fromMs: 15_000 },
-      { level: 'DANGER', fromMs: 40_000 }, { level: 'CRITICAL', fromMs: 75_000 },
+      { level: 'CALM', fromMs: 0 }, { level: 'UNEASY', fromMs: 6_000 },
+      { level: 'DANGER', fromMs: 16_000 }, { level: 'CRITICAL', fromMs: 35_000 },
     ] },
-    director: { roundMs: 4000, firstDecisionMs: 3000, depthRounds: 3, epsilon: 0.2 },
-    orchestrator: { settleMs: 3000, recoveryMs: 3000, stallMs: 1500 },
+    director: { roundMs: 3000, firstDecisionMs: 2000, depthRounds: 3, epsilon: 0.2 },
+    orchestrator: { settleMs: 2000, recoveryMs: 3000, stallMs: 1500 },
+    pacing: { scareDueMs: 11_000 },
     climax: { stableTrackingMs: 10_000, repeatPenalty: 0.6 },
     admin: { pin: '1234', testingMode: false },
   };

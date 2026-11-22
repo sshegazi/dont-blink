@@ -97,11 +97,12 @@ Factory values; Admin Mode shows each allowed range and when a change applies.
 
 | Setting | Factory | Note |
 |---|---|---|
-| Blink rule | 2 frames and 60 ms, both eyes | Applies from the next run |
+| Blink rule | Either eye (winks count): 2 closed frames, or 1 when unmistakable; fast partial blinks and the eyelid gap also count | Applies from the next run |
 | Tracking-loss budget | 5 s in total per run | Beyond it the run is voided with no score |
 | Face-missing grace | 0.4 s | Shorter gaps are treated as a glitch |
 | Frozen-camera limit | 1.5 s | A silent camera counts as tracking lost |
-| Threat levels start at | UNEASY 15 s, DANGER 40 s, CRITICAL 75 s | Of survival time |
+| Threat levels start at | UNEASY 6 s, DANGER 16 s, CRITICAL 35 s | Of survival time (exhibition pacing) |
+| A jumpscare at least every | 11 s once past CALM | *Pacing* in Admin Mode |
 | One Director decision every | 4 s | First after 3 s; no scares in the first 3 s of a run |
 | Volume | 0.5, ceiling 0.8 | |
 | Flashes per second | 3 (maximum) | Lower only |

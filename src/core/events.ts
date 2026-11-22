@@ -12,7 +12,7 @@ export interface EventMap {
   TRACKING_LOST: { reason: 'no_face' | 'off_axis' | 'camera_error' | 'stalled' };
   EYES_OPEN: { left: number; right: number; confidence: number };
   EYES_CLOSED_CANDIDATE: { frames: number; durationMs: number };
-  BLINK_CONFIRMED: { atMs: number; left: number; right: number };
+  BLINK_CONFIRMED: { atMs: number; left: number; right: number; eye?: 'left' | 'right' | 'both'; how?: 'held' | 'deep' | 'fast' | 'lid' };
   CALIBRATION_COMPLETE: { baselineLeft: number; baselineRight: number; threshold: number };
   CAMERA_ERROR: { message: string };
   THREAT_LEVEL_CHANGED: { from: ThreatLevel; to: ThreatLevel; survivalMs: number };

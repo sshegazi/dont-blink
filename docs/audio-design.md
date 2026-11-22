@@ -28,6 +28,12 @@ The game layout is unchanged. This is the sound system behind the corridor feed,
 | Before a jumpscare | A faint whisper beside you, then complete silence (0.35-0.5 s) |
 | Final moments | Distorted voices and industrial noise layered in, everything louder |
 
+## What the research changed
+
+- **Roughness.** Screams flutter in loudness 30-150 times a second; speech only 4-5 times. That flutter ("roughness") is what activates the amygdala, and alarms copy it (Arnal et al., *Current Biology*, 2015). The three stingers and the deep growl now carry a wandering 45-95 Hz flutter (`rough()` in `scripts/build-sfx.py`).
+- **Nonlinearity.** Film scores use broken, noisy, distorted sounds that mimic animal distress calls (Blumstein et al., *Biology Letters*, 2010). The stingers and creature sounds are saturated and layered with pitched-down doubles.
+- **Small speakers.** Laptop and small booth speakers reproduce almost nothing below about 60-150 Hz, so the heartbeat (34-62 Hz) and the bass under every stinger could vanish. The engine now adds psychoacoustic bass ("missing fundamental"): the low band is bent into harmonics at 150-650 Hz and mixed back, and the heartbeat has an audible 190 Hz thump. Measured through a simulated laptop speaker (nothing below 150 Hz): the last 20 s of a run went from -26.6 dB to -21.1 dB (the heart and the drone are heard), and each stinger still lands 11-14 dB above the build-up before it, right after true silence.
+
 ## Spatial audio
 
 Every one-shot can be placed around the listener (who faces the screen; +z is behind them) with an HRTF `PannerNode` and inverse-distance roll-off, plus a lowpass that dulls far sounds the way air does. Sounds can move: footsteps travel from far to near, the crawler's scuttle travels from the far end to above you. Browsers without `PannerNode` fall back to stereo panning. HRTF is most convincing on headphones; on speakers left/right and distance still read.

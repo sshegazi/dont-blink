@@ -20,16 +20,16 @@ describe('KnowledgeAgent: rule "survival exceeds a threshold -> raise the diffic
   it('maps survival time onto the configured threat tiers', () => {
     const { at } = setup();
     expect(at(0).threat).toBe('CALM');
-    expect(at(14_999).threat).toBe('CALM');
-    expect(at(15_000).threat).toBe('UNEASY');
-    expect(at(40_000).threat).toBe('DANGER');
-    expect(at(80_000).threat).toBe('CRITICAL');
+    expect(at(5_999).threat).toBe('CALM');
+    expect(at(6_000).threat).toBe('UNEASY');
+    expect(at(16_000).threat).toBe('DANGER');
+    expect(at(40_000).threat).toBe('CRITICAL');
   });
   it('emits THREAT_LEVEL_CHANGED once per escalation, with the right levels', () => {
     const { bus, at } = setup();
     const seen: string[] = [];
     bus.on('THREAT_LEVEL_CHANGED', (p) => seen.push(`${p.from}->${p.to}`));
-    at(0); at(16_000); at(17_000); at(41_000);
+    at(0); at(7_000); at(8_000); at(17_000);
     expect(seen).toEqual(['CALM->UNEASY', 'UNEASY->DANGER']);
   });
 });
@@ -62,7 +62,7 @@ describe('KnowledgeAgent: availability of horror events', () => {
     clock.advance(2000);
     expect(at(5000).unavailable).toContainEqual({ event: 'footsteps', reason: 'cooldown' });
     clock.advance(16_001); // footsteps cooldown is 18 s
-    const later = at(15_000);
+    const later = at(5_500); // still CALM, so no scare is due yet
     expect(later.unavailable).not.toContainEqual({ event: 'footsteps', reason: 'cooldown' });
     expect(later.available).toContain('footsteps');
   });
@@ -86,6 +86,29 @@ describe('KnowledgeAgent: availability of horror events', () => {
     const s = at(5000);
     expect(s.available).toContain('whisper');
     expect(s.available).not.toContain('footsteps');
+  });
+});
+
+describe('KnowledgeAgent: exhibition pacing (SCARE-DUE)', () => {
+  it('past CALM with no jumpscare for 11 s, teasers step aside; scares, the Watcher and waiting stay', () => {
+    const { at } = setup();
+    expect(at(10_000).unavailable.filter((u) => u.reason === 'scare_due')).toEqual([]); // not yet due
+    const s = at(12_000);
+    const due = s.unavailable.filter((u) => u.reason === 'scare_due').map((u) => u.event);
+    expect(due).toEqual(expect.arrayContaining(['footsteps', 'flicker', 'cam_cut', 'unfold']));
+    expect(due).not.toContain('face_reveal');
+    expect(due).not.toContain('watcher_appears');
+    expect(s.available).toContain('face_reveal');
+  });
+  it('a jumpscare resets the clock: teasers come back until the next one is due', () => {
+    const { bus, clock, at } = setup();
+    at(12_000);
+    bus.emit('HORROR_EVENT_STARTED', { eventId: 'face_reveal', durationMs: 6600 });
+    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'face_reveal', cancelled: false });
+    clock.advance(5000);
+    expect(at(17_000).unavailable.filter((u) => u.reason === 'scare_due')).toEqual([]);
+    clock.advance(7000);
+    expect(at(24_000).unavailable.some((u) => u.reason === 'scare_due')).toBe(true);
   });
 });
 
@@ -246,7 +269,7 @@ describe('KnowledgeAgent: reasoning about the player (strain signs)', () => {
 describe('KnowledgeAgent: inspectability and reset', () => {
   it('logs derived facts and retractions as they change', () => {
     const { at } = setup();
-    at(0); const s = at(16_000);
+    at(0); const s = at(7_000);
     expect(s.log.some((l) => l.kind === 'derived' && /THREAT-UNEASY/.test(l.text))).toBe(true);
     expect(s.log.some((l) => l.kind === 'retracted' && /threat\(CALM\)/.test(l.text))).toBe(true);
   });
@@ -257,10 +280,10 @@ describe('KnowledgeAgent: inspectability and reset', () => {
   });
   it('can explain a derived fact down to the percepts', () => {
     const { agent, at } = setup();
-    at(20_000);
+    at(10_000);
     const w = agent.base.why('threat(UNEASY)')!;
     expect(w.rule).toBe('THREAT-UNEASY');
-    expect(w.because.some((b) => b.fact === 'survival(20000)')).toBe(true);
+    expect(w.because.some((b) => b.fact === 'survival(10000)')).toBe(true);
   });
   it('forgets the previous participant when the session resets', () => {
     const { bus, clock, at } = setup();

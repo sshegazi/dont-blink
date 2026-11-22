@@ -38,11 +38,11 @@ describe('Director timing', () => {
     expect(r.decisions).toHaveLength(0);
     expect(r.director.getSnapshot().active).toBe(false);
   });
-  it('first decision at 3 s of survival, then one every 4 s', () => {
+  it('first decision at 2 s of survival, then one every 3 s', () => {
     const r = rig(); r.start();
-    r.advance(2_900); expect(r.decisions).toHaveLength(0);
+    r.advance(1_900); expect(r.decisions).toHaveLength(0);
     r.advance(100); expect(r.decisions).toHaveLength(1);
-    r.advance(3_900); expect(r.decisions).toHaveLength(1);
+    r.advance(2_900); expect(r.decisions).toHaveLength(1);
     r.advance(100); expect(r.decisions).toHaveLength(2);
     expect(r.decisions.map((d) => d.id)).toEqual([1, 2]);
   });

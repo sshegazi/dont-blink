@@ -25,10 +25,20 @@ describe('Calibrator', () => {
     const c = new Calibrator(cfg);
     feed(c, 2600, 0.4, 0.4);
     const r = c.getResult()!;
-    expect(r.threshold).toBeCloseTo(0.65, 2); // 0.4 + 0.25 margin
+    expect(r.threshold).toBeCloseTo(0.58, 2); // 0.4 + 0.18 margin
     const c2 = new Calibrator({ ...cfg, openCeiling: 1 });
     feed(c2, 2600, 0.8, 0.8);
     expect(c2.getResult()!.threshold).toBe(cfg.maxThreshold);
+  });
+  it('gives each eye its own threshold and measures the open eyelid gap per eye', () => {
+    const c = new Calibrator(cfg);
+    for (let t = 0; t <= 2600; t += 33) c.add(t, true, 0.05, 0.3, '', 0.31, 0.27);
+    const r = c.getResult()!;
+    expect(r.thresholdLeft).toBeCloseTo(cfg.threshold, 2);      // low reading eye: the floor
+    expect(r.thresholdRight).toBeCloseTo(0.48, 2);              // 0.3 + 0.18
+    expect(r.earLeft).toBeCloseTo(0.31, 2);
+    expect(r.earRight).toBeCloseTo(0.27, 2);
+    expect(r.threshold).toBe(Math.min(r.thresholdLeft, r.thresholdRight));
   });
   it('restarts when the participant blinks during calibration', () => {
     const c = new Calibrator(cfg);
