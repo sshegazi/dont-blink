@@ -40,6 +40,8 @@ export function LiveRunPanel() {
         <div className="hp-stat">Threat<b>{active ? k.threat.toLowerCase() : '-'}</b></div>
         <div className="hp-stat">Tracking<b className={paused ? 'warn-text' : ''}>{!active ? '-' : paused ? 'lost (paused)' : v.tracked ? `ok, ${v.fps} fps` : 'searching'}</b></div>
         <div className="hp-stat">The Watcher<b>{['not there', 'far end', 'halfway', 'close', 'at the camera'][h.scene.watcher]}</b></div>
+        <div className="hp-stat">Tension (heartbeat)<b>{Math.round(h.tension * 100)}%</b></div>
+        <div className="hp-stat">Ambience<b>{h.ambience.slice(-3).map((x) => x.id.replace(/_/g, ' ')).join(', ') || 'quiet'}</b></div>
         <div className="hp-stat">Darkness<b>{Math.round(h.scene.dark * 100)}%</b></div>
         <div className="hp-stat">Now playing<b>{h.current ? h.current.name : 'nothing'}</b></div>
         <div className="hp-stat">Standing<b>{share === null ? '-' : `ahead of ${Math.round(share * 100)}%`}</b>{next && <span className="muted"> next: {next.name} {formatTime(next.bestMs)}</span>}</div>

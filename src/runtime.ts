@@ -41,7 +41,7 @@ const testing = () => isUnrecordedRun(DEFAULT_SETTINGS.admin.testingMode, vision
 export const vision = new VisionAgent(game.bus);
 export const knowledge = new KnowledgeAgent(game.bus, () => game.elapsedMs(), game.getSnapshot().phase);
 export const director = new DirectorAgent(game.bus, () => game.elapsedMs(), () => knowledge.directorInputs());
-/** Synthesized sound (no audio files). Falls back to silence if the browser has no Web Audio. */
+/** The sound engine: CC0 recorded clips + synthesis, in layers, placed in 3D. Silent if the browser has no Web Audio. */
 export const audio = createAudio();
 const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 /** Executes what the Director selects: visuals, sound, cooldowns, flash limiter. */
@@ -55,6 +55,8 @@ export const orchestrator = new Orchestrator(game, vision, undefined, undefined,
 export const performanceAgent = new PerformanceAgent(game.bus, openResultStore(), undefined, () => !testing());
 /** Demo mode: plays whole runs with a simulated participant, no webcam needed. Started from Admin Mode. */
 export const demo = new DemoController({ game, vision, cancelRun: () => { orchestrator.adminReset(); } });
+// Development only: the live instances, for the render and screenshot tools (never in a build).
+if (import.meta.env.DEV && typeof window !== 'undefined') (window as unknown as { __runtime?: unknown }).__runtime = { game, audio, horror, orchestrator };
 
 // Agent registry: read-only probes the Orchestrator uses for the live status shown on screen.
 const running = () => game.getSnapshot().phase === 'ACTIVE';

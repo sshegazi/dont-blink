@@ -46,6 +46,10 @@ All three are built at start-up from geometry and one head scan; the corridor te
 
 The biggest scares break out of the window and fill the screen for a moment, then the game screen returns exactly as it was.
 
+## Jumpscares (audio overhaul)
+
+From two more references (an indie short where a grinning figure stands still in a doorway, then fills the screen smeared and tinted; a scrapped FNAF prototype whose scare is a garish, posterized face held for about 3 s): each jumpscare is now **a whisper beside you, complete silence, then the stinger and the picture on the same millisecond**, and the picture **holds for about 2 s** with the colour breaking from calm green into posterized blood red and sickly yellow, smeared sideways, stuttering, slowly pushing in. Then a blackout into abrupt silence. The crawler is 4.2 s long, the face 6.6 s, the approach 6.2 s; scare cooldowns are 32 s. Sound design: `docs/audio-design.md`.
+
 ## Rules (Knowledge Base)
 
 SETTLING, WATCHER-ALREADY-HERE (it cannot appear twice), WATCHER-ABSENT (no step before it appears), WATCHER-AT-LIMIT (no closer than distance 3 outside the climax), CLIMAX-NEEDS-WATCHER (the approach is the payoff: only after the Watcher came at least halfway), CLIMAX-SPENT (once per run), CLIMAX-NEEDS-TRACKING (10 s of stable tracking).

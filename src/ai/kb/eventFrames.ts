@@ -55,9 +55,9 @@ export const EVENT_FRAMES: readonly EventFrame[] = [
   { id: 'unfold',          name: 'Something unfolds',              category: 'hybrid',  family: 'watcher', intensity: 2, baseStrain: 0.14, durationMs: 5000, cooldownMs: 30_000, minThreat: 1, settleMs: 2000 },
   { id: 'cam_cut',         name: 'Camera 2',                       category: 'hybrid',  family: 'feed',    intensity: 2, baseStrain: 0.13, durationMs: 3500, cooldownMs: 26_000, minThreat: 1, settleMs: 2000 },
   { id: 'flicker',         name: 'The lights fail',                category: 'visual',  family: 'feed',    intensity: 2, baseStrain: 0.15, durationMs: 3000, cooldownMs: 30_000, minThreat: 1, settleMs: 2500 },
-  { id: 'crawler_rush',    name: 'The crawler',                    category: 'hybrid',  family: 'scare',   intensity: 3, baseStrain: 0.2, durationMs: 3200, cooldownMs: 45_000, minThreat: 2, settleMs: 3500 },
-  { id: 'face_reveal',     name: 'Low light',                      category: 'hybrid',  family: 'scare',   intensity: 3, baseStrain: 0.2, durationMs: 5400, cooldownMs: 45_000, minThreat: 1, settleMs: 2500 },
-  { id: 'the_approach',    name: 'The approach (climax)',          category: 'hybrid',  family: 'climax',  intensity: 3, baseStrain: 0.27, durationMs: 5500, cooldownMs: ONCE_PER_RUN, minThreat: 2, settleMs: 2500 },
+  { id: 'crawler_rush',    name: 'The crawler',                    category: 'hybrid',  family: 'scare',   intensity: 3, baseStrain: 0.2, durationMs: 4200, cooldownMs: 32_000, minThreat: 2, settleMs: 3500 },
+  { id: 'face_reveal',     name: 'Low light',                      category: 'hybrid',  family: 'scare',   intensity: 3, baseStrain: 0.2, durationMs: 6600, cooldownMs: 32_000, minThreat: 1, settleMs: 1300 },
+  { id: 'the_approach',    name: 'The approach (climax)',          category: 'hybrid',  family: 'climax',  intensity: 3, baseStrain: 0.27, durationMs: 6200, cooldownMs: ONCE_PER_RUN, minThreat: 2, settleMs: 1700 },
 ];
 
 export const frameOf = (id: string): EventFrame | undefined => EVENT_FRAMES.find((f) => f.id === id);

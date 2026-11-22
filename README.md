@@ -101,6 +101,7 @@ scripts/         MediaPipe setup
 | 8.6 | The gate: scarier monsters, louder screams, darkness, flashes, the crawl (original look) | ↩️ Replaced by the horror overhaul |
 | 9 | Admin Mode (PIN, results search/export/import/delete, settings, testing mode, operator cancel) and the second-screen console | ✅ Done (see `docs/admin-mode.md`) |
 | — | Horror overhaul: live 3D night-vision camera feed, the Watcher, the crawler, the face, near-blink creep (see `docs/horror-design.md`) | 🟡 Delivered, awaiting playtest |
+| — | Audio overhaul: layered ambience, 3D sound, heartbeat, silences, CC0 recordings, held colour-break jumpscares (see `docs/audio-design.md`) | 🟡 Delivered, awaiting playtest |
 | 10 | Demo mode: a simulated participant plays a whole run without a webcam (see `docs/demo-mode.md`) | ✅ Done |
 | 11 | Final technical docs: architecture diagrams, testing report, known limitations, feature checklist, exhibition and troubleshooting guides, and an architecture test that checks the hard rules on the source text | ✅ Done |
 
@@ -117,6 +118,7 @@ Course project for CS3501 Introduction to Artificial Intelligence, Prince Sattam
 ## Credits
 
 - **Head scan:** "Infinite, 3D Head Scan" by Lee Perry-Smith, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Based on a work at www.triplegangers.com. Files from the three.js examples (`examples/models/gltf/LeePerrySmith`). Changed in this project: deformed and re-lit at runtime by a shader (black eyes, a jaw that opens too far). Full notice: `public/assets/dont-blink/models/head/LICENSE.txt`.
+- **Sound effects:** 26 recordings from [Freesound](https://freesound.org), all CC0 (public domain), listed with authors in `scripts/sfx-sources/CREDITS.md`; processed and layered into the game's clips by `scripts/build-sfx.py`. See `docs/audio-design.md`.
 - **three.js** (MIT) for rendering.
 - Everything else visual (corridor, textures, the Watcher's body, the crawler, the camera look) is generated in code for this project.
 

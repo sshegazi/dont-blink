@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""
+Builds the game's recorded sound bank from CC0 recordings (Freesound previews, see
+scripts/sfx-sources/CREDITS.md) into public/assets/dont-blink/audio/sfx/*.mp3.
+
+Every clip is: mono (so the game can place it in 3D), trimmed to start on its onset, faded,
+processed (pitch, filters, distortion, reverse, echo) and loudness-levelled per role with
+pyloudnorm, with a true-peak ceiling. The jumpscare stingers are ORIGINAL layered mixes of
+several recordings (scream + metal + bass), built so their first transient is at sample 0, which
+is what lets the game sync them to the frame where the creature hits the lens.
+
+Run:  python3 scripts/build-sfx.py      (needs ffmpeg, numpy, scipy, pyloudnorm)
+"""
+import json, os, subprocess, sys
+import numpy as np
+from scipy import signal
+import pyloudnorm as pyln
+
+SR = 44100
+ROOT = os.path.dirname(os.path.abspath(__file__))
+SRC = os.path.join(ROOT, 'sfx-sources')
+OUT = os.path.join(ROOT, '..', 'public', 'assets', 'dont-blink', 'audio', 'sfx')
+meter = pyln.Meter(SR)
+
+
+def load(name):
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', os.path.join(SRC, name + '.mp3'), '-ac', '1', '-ar', str(SR), '-f', 'f32le', '-'],
+                         capture_output=True, check=True).stdout
+    return np.frombuffer(raw, np.float32).astype(np.float64)
+
+
+def seg(x, a, b=None):
+    return x[int(a * SR): (int(b * SR) if b is not None else None)].copy()
+
+
+def onset(x, below_peak_db=24, back=0.01):
+    """Trims silence before the first frame within `below_peak_db` of the loudest frame."""
+    win = int(0.01 * SR)
+    n = len(x) // win
+    rms = np.sqrt(np.mean(x[: n * win].reshape(n, win) ** 2, axis=1) + 1e-12)
+    db = 20 * np.log10(rms)
+    i = int(np.argmax(db > db.max() - below_peak_db))
+    return x[max(0, i * win - int(back * SR)):]
+
+
+def fade(x, fin=0.005, fout=0.08):
+    x = x.copy()
+    a, b = int(fin * SR), int(fout * SR)
+    if a: x[:a] *= np.linspace(0, 1, a)
+    if b and b < len(x): x[-b:] *= np.linspace(1, 0, b) ** 2
+    return x
+
+
+def pitch(x, factor):
+    """Varispeed: factor < 1 is lower AND slower, like slowing a tape (good for creatures)."""
+    n = int(len(x) / factor)
+    return signal.resample(x, n)
+
+
+def lp(x, hz, order=4):
+    return signal.sosfilt(signal.butter(order, hz, 'low', fs=SR, output='sos'), x)
+
+
+def hp(x, hz, order=2):
+    return signal.sosfilt(signal.butter(order, hz, 'high', fs=SR, output='sos'), x)
+
+
+def bp(x, lo, hi, order=2):
+    return signal.sosfilt(signal.butter(order, [lo, hi], 'band', fs=SR, output='sos'), x)
+
+
+def drive(x, amount):
+    """Soft-clip distortion (tanh), normalised back to the input peak."""
+    p = np.abs(x).max() + 1e-9
+    y = np.tanh(x / p * amount)
+    return y / (np.abs(y).max() + 1e-9) * p
+
+
+def echo(x, delays=(0.09, 0.17, 0.29, 0.43), decay=0.45, tail=1.0):
+    y = np.concatenate([x, np.zeros(int(tail * SR))])
+    for k, d in enumerate(delays):
+        i = int(d * SR)
+        y[i:i + len(x)] += x * (decay ** (k + 1))
+    return y
+
+
+def room(x, seconds=1.6, wet=0.35, seed=1):
+    """A cheap concrete-room reverb: convolution with decaying noise."""
+    rng = np.random.default_rng(seed)
+    n = int(seconds * SR)
+    ir = rng.standard_normal(n) * np.exp(-np.linspace(0, 7, n))
+    ir = lp(ir, 3500)
+    ir /= np.sqrt(np.sum(ir ** 2))
+    wetsig = signal.fftconvolve(x, ir)
+    dry = np.concatenate([x, np.zeros(len(wetsig) - len(x))])
+    y = dry * (1 - wet) + wetsig * wet
+    return y
+
+
+def mix(*layers):
+    """layers: (signal, offset_seconds, gain)."""
+    n = max(int(o * SR) + len(s) for s, o, g in layers)
+    y = np.zeros(n)
+    for s, o, g in layers:
+        i = int(o * SR)
+        y[i:i + len(s)] += s * g
+    return y
+
+
+def squash(x, amount=1.5, length=3.6):
+    """Stinger mastering: cut to `length`, saturate gently, then let it decay after the first second
+    (a hit and a tail, not a wall of sound)."""
+    y = drive(x[: int(length * SR)], amount)
+    t = np.arange(len(y)) / SR
+    y *= np.where(t < 0.9, 1.0, 10 ** (-(t - 0.9) * 6 / 20))     # -6 dB per second after 0.9 s
+    return fade(y, 0.001, 0.6)
+
+
+def level(x, lufs, peak_db=-1.5):
+    """Loudness-normalise to `lufs` (integrated), then cap the sample peak."""
+    pad = x if len(x) > SR * 0.5 else np.concatenate([x, np.zeros(int(SR * 0.5) - len(x))])
+    cur = meter.integrated_loudness(pad)
+    y = x * (10 ** ((lufs - cur) / 20)) if np.isfinite(cur) else x
+    pk = np.abs(y).max()
+    cap = 10 ** (peak_db / 20)
+    if pk > cap: y *= cap / pk
+    return y
+
+
+report = {}
+
+
+def write(name, x, lufs, role):
+    x = level(fade(x), lufs)
+    os.makedirs(OUT, exist_ok=True)
+    pcm = (np.clip(x, -1, 1) * 32767).astype('<i2').tobytes()
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 's16le', '-ar', str(SR), '-ac', '1', '-i', '-',
+                    '-codec:a', 'libmp3lame', '-b:a', '112k', os.path.join(OUT, name + '.mp3')], input=pcm, check=True)
+    pad = x if len(x) > SR * 0.5 else np.concatenate([x, np.zeros(int(SR * 0.5) - len(x))])
+    report[name] = {'role': role, 'seconds': round(len(x) / SR, 2), 'lufs': round(meter.integrated_loudness(pad), 1),
+                    'peak_db': round(20 * np.log10(np.abs(x).max() + 1e-9), 1)}
+
+
+S = {n[:-4]: load(n[:-4]) for n in os.listdir(SRC) if n.endswith('.mp3')}
+
+# ---------------- environment (placed far away and around the player by the game) -------------
+write('thunder', fade(seg(S['thunder_b'], 0.0, 13.0), 0.002, 3.5), -18, 'env')
+write('thunder_far', fade(lp(seg(S['thunder_a'], 0.2, 15.9), 700), 0.6, 4.0), -22, 'env')
+write('door_slam', onset(seg(S['door_metal_slam'], 0.0, 2.2)), -18, 'env')
+write('door_far', room(lp(seg(S['door_distant'], 0.8, 3.6), 2200), 2.0, 0.5), -21, 'env')
+write('door_smash', onset(seg(S['door_smash'], 1.0, 4.6)), -18, 'env')
+write('metal_far', room(lp(onset(seg(S['boom_metal'], 0.0, 2.0)), 1600), 2.2, 0.55, 3), -21, 'env')
+write('metal_bang', onset(seg(S['bang_metallic'], 0.0, 2.4)), -18, 'env')
+write('pipe_groan', room(lp(pitch(seg(S['creak_long'], 0.0, 10.0), 0.55), 2500), 1.8, 0.4, 5), -24, 'env')
+write('door_creak', pitch(S['creak_door'], 0.8), -22, 'env')
+
+# ---------------- creature (the game places these where the creature is) -----------------------
+write('breath_wet', lp(pitch(S['breath_heavy'], 0.84), 3200), -22, 'creature')
+write('breath_close', hp(S['breath_heavy2'], 120), -24, 'creature')
+write('inhale', onset(seg(S['inhale'], 0.2, 1.4)), -20, 'creature')
+write('growl_deep', drive(lp(pitch(seg(S['roar_monster'], 1.3, 4.7), 0.72), 2400), 2.2), -19, 'creature')
+write('growl_beast', drive(pitch(seg(S['beast_angry'], 8.8, 11.9), 0.8), 1.8), -20, 'creature')
+write('bone_snap', onset(seg(S['neck_snap'], 0.5, 1.3)), -19, 'creature')
+write('bone_crunch', onset(S['bone_crunch']), -20, 'creature')
+write('whisper_ghost', fade(seg(S['whispers_ghost'], 0.0, 12.0), 1.0, 2.0), -24, 'creature')
+write('whisper_echo', fade(seg(S['whispers_echo'], 1.3, 9.2), 0.5, 1.5), -24, 'creature')
+
+# ---------------- psychological ------------------------------------------------------------------
+write('whisper_rev', fade(seg(S['whispers_echo'], 1.3, 9.2)[::-1], 0.8, 0.05), -24, 'psych')
+write('laugh_far', room(lp(pitch(S['kids_laugh'], 0.9), 2000), 2.6, 0.6, 7), -25, 'psych')
+write('radio', drive(bp(seg(S['static_radio'], 0.0, 6.0), 300, 3200), 1.5), -26, 'psych')
+
+# ---------------- jumpscare stingers (original layered mixes; transient at sample 0) -----------
+sub = fade(seg(lp(onset(S['hit_dramatic']), 180, 6), 0, 2.6), 0.001, 1.2)   # the deep bass body of an impact
+metal = onset(seg(S['bang_metallic'], 0.0, 1.8))
+smash = onset(seg(S['door_smash'], 1.0, 4.6))
+clap = lp(seg(S['thunder_b'], 0.45, 4.0), 2500)
+
+screech = onset(S['screech_monster'], 10)
+write('sting_crawler', squash(mix((drive(hp(screech, 250), 3.0), 0.0, 1.0), (metal, 0.0, 0.55), (sub, 0.0, 1.2),
+                           (drive(pitch(screech, 0.7), 2.0), 0.02, 0.45))), -12, 'sting')
+
+scream = onset(seg(S['scream_demonic'], 0.0, 3.4), 18)
+write('sting_face', squash(mix((drive(scream, 3.5), 0.0, 1.0), (drive(pitch(scream, 0.78), 2.5), 0.0, 0.5),
+                        (smash, 0.0, 0.5), (sub, 0.0, 1.3))), -12, 'sting')
+
+human = onset(seg(S['scream_long'], 1.5, 5.2), 14)
+write('sting_approach', squash(mix((drive(pitch(human, 0.86), 3.0), 0.0, 0.9), (drive(scream, 3.0), 0.05, 0.7),
+                            (metal, 0.0, 0.6), (sub, 0.0, 1.4), (clap, 0.0, 0.5)), 1.6, 4.2), -12, 'sting')
+
+short = onset(seg(S['scream_short'], 0.3, 1.2), 14)
+write('sting_short', squash(mix((drive(short, 3.0), 0.0, 1.0), (metal, 0.0, 0.4)), 2.0, 1.6), -14, 'sting')
+write('bass_hit', sub, -14, 'sting')
+
+json.dump(report, open(os.path.join(OUT, 'report.json'), 'w'), indent=1)
+# The game's manifest, generated so names and lengths always match the files.
+ts = ['// GENERATED by scripts/build-sfx.py: do not edit by hand.',
+      '/** Recorded clips in public/assets/dont-blink/audio/sfx: length (ms) and role. All CC0, see scripts/sfx-sources/CREDITS.md. */',
+      'export const RECORDED = {']
+for k, v in report.items():
+    ts.append(f"  {k}: {{ ms: {int(v['seconds'] * 1000)}, role: '{v['role']}' }},")
+ts += ['} as const;', '', 'export type RecordedId = keyof typeof RECORDED;', '']
+open(os.path.join(ROOT, '..', 'src', 'agents', 'horror', 'soundBank.generated.ts'), 'w').write('\n'.join(ts))
+for k, v in report.items():
+    print(f"{k:16s} {v['role']:9s} {v['seconds']:6.2f}s  {v['lufs']:6.1f} LUFS  peak {v['peak_db']:5.1f} dBFS")
