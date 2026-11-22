@@ -18,8 +18,8 @@ export interface KnowledgeInputs {
   threatRank: number;
   available: string[];
   executedAgoMs: Record<string, number>;
-  /** The gate, as the Knowledge Base believes it. */
-  gate?: 'closed' | 'ajar' | 'open';
+  /** How close the Watcher stands, as the Knowledge Base believes it. */
+  watcher?: number;
   climaxSpent?: boolean;
 }
 export type KnowledgeSource = () => KnowledgeInputs;
@@ -165,7 +165,7 @@ export class DirectorAgent {
     const plan = planDecision({
       belief: this.belief, threatRank: k.threatRank, availableNow: k.available, executedAgoMs: k.executedAgoMs,
       recent: this.recent, lastCategory: this.lastCategory, rng: this.rng,
-      gate: k.gate, climaxSpent: k.climaxSpent, climaxPenalty: this.climaxPenalty,
+      watcher: k.watcher, climaxSpent: k.climaxSpent, climaxPenalty: this.climaxPenalty,
       epsilon: this.cfg.epsilon, verify: this.verify,
       params: { ...DEFAULT_PARAMS, roundMs: this.cfg.roundMs, depthRounds: this.cfg.depthRounds },
     });

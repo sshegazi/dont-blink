@@ -1,50 +1,81 @@
-# Horror design: the gate (Phase 8.6)
+# Horror design: the corridor feed (horror overhaul)
 
-The player stares at a rusted iron gate in the centre of the arena (where the eye used to be), inside the ruined neon city. Behind the bars there is darkness, mist and a dying green light far down a facility corridor. The Director builds dread with atmosphere, then the gate, then the lights, then scares, and once per run the climax: **the gate bursts open, something crawls out fast and leaps at the screen.**
+The layout, screens, controls, colours and flow of DON'T BLINK are unchanged. Only what happens **inside the horror window** (where the eye, and later the gate, used to be) and the full-screen scares were replaced.
 
-Phase 8.5 (a photoreal glass-window room) was tried and rejected in favour of the earlier look. Its engine improvements were kept: persistent scene state, quiet after loud moments, scene-aware search, and the hidden camera fix.
+The horror window is now a live 3D **night-vision security-camera feed** of a corridor on sublevel 3 of the facility: grimy tiles, side doors left ajar, fluorescent tubes (one dead), a doorway into darkness at the far end. A timestamp that always reads the middle of the night, REC, CAM 01. It is rendered with three.js at low resolution and pushed through a camera shader (green phosphor, grain that grows in the dark, scanlines, barrel distortion, tape tearing). The green is the game's own acid-green identity.
 
-## Visual approach
+Phase 8.6 (the gate) and 8.5 (the glass room) were replaced. Their engine work stays: persistent scene state, quiet after loud moments, scene-aware search, the flash limiter, reduced effects.
 
-- **Silhouettes in the dark** for things behind the bars: a tall starved figure with its head hanging at chest height and arms reaching the ground; pale uneven eyes; a figure seen as a black shape when the lights flash behind it. They are original drawings in code, with a wet rim light so the wrong anatomy reads in darkness.
-- **Photoreal art for anything that comes at the player** (the face at the bars, the crawler, the leap). It is cropped and graded from the Glass encounter kit, which was made for this project: `public/assets/dont-blink/monsters/`. Drawn shapes look like cartoons up close; real texture does not.
-- Reference images supplied by the student (Resident Evil, Silent Hill and similar) were used for qualities only: elongated limbs, wrong joints, hidden faces, wet skin, darkness. Copyrighted creatures were not reproduced.
+## Studying the reference videos
+
+All 14 linked videos were opened and watched in a real browser (frames sampled into contact sheets; transcripts read for the two talks). None was inaccessible. What was taken from them (qualities and structure only; nothing copied):
+
+| Video | Taken |
+|---|---|
+| 84Vkg98iie4 (marked important) | The whole look: night-vision green, a long slow walk where nothing happens, then a pale face with black eyes and a scream. Became the feed, the Face and the scream timing. |
+| qoF8PxDMfMQ "hide&seek.mov" (important) | Camcorder realism, dark doorways you are not sure about, hard cut to static. Became the feed blackouts with static between Watcher steps. |
+| Zt2leu-IEEA (important) | A static camera on a hallway for 45 s, and a shape that may have shifted. Became the core of the Watcher: it never walks, it is just closer. |
+| U8wunPLAVgM "Behind The Door" | A pale mannequin-thin figure posed at the end of a corridor. The Watcher's silhouette and placement. |
+| JQsw6XQMECs "The Pink Hallway" | A crouched thin figure that slowly unfolds and stands. The `unfold` event. |
+| qtf-Jthf_WY "recreation of a dream" | "low light", the exposure creeping up until a face is already right there. The `face_reveal` event. |
+| -qft-ectsgk "SHIFT" | Grey security cameras cycling. The `cam_cut` event: camera 2 shows what is right above camera 1. |
+| l7OT0zV_Pd8, EdHtKSmnWCo | Endless institutional corridors, dim bulbs, liminal emptiness. The corridor itself. |
+| qsJkFb7UW_g, oo8tfJ2jz_Y | Fake-outs and screamers: a build-up that pays off with nothing, then later with everything. The `false_alarm` event. |
+| uUA2jf-zJ0I | Warm home-video texture; used only for the tape grain and timestamp. |
+| JVTWbRMHYeY, ZvxrT5CnJfc (talks) | Suggest before showing; escalate from hearing to distant glimpses to confrontation; make the monster complement the gameplay; readable silhouettes; the mundane made wrong; sudden silence; one consistent visual style; foreshadow then pay off; restrict information. |
+
+The student's reference images (Resident Evil, Silent Hill and similar) were used the same way: elongated limbs, wrong joints, hidden or wrong faces. No copyrighted creature was reproduced.
+
+## The three creatures
+
+- **The Watcher.** A pale, 2.4 m figure in a long stained gown, arms hanging past its knees, a human face smoothed chalk-white like a mannequin. It never walks. After a tape glitch it is simply standing at the far end; after each blackout it is closer (far end, halfway, close, at the camera). **It also moves when the player's eyes start to close** (a near-blink from the Vision Agent): the monster is tied to the one rule of the game.
+- **The crawler.** A long body on six jointed limbs, wearing a grey human face upside down with the jaw hanging open. It comes along the far ceiling, lets go, lands, and rushes the camera on the floor; then its face fills the screen. On camera 2 it is clinging to the ceiling right above camera 1, and at the end it turns its head.
+- **The Face.** A real head scan (CC BY 3.0, see Credits in the README) made wrong in the shader: black pits for eyes and a jaw that keeps opening further than a jaw can. It is only ever seen in the LOW LIGHT reveal, already in front of the lens.
+
+All three are built at start-up from geometry and one head scan; the corridor textures are drawn on canvases. Nothing is downloaded at run time.
 
 ## Events
 
 | Family | Events | What happens |
 |---|---|---|
-| ambient | wind, whisper, silence, darken, distorted voice | Sound and darkness only. `darken` leaves the screen darker (persists) |
-| shadow | shadow_pass, breathing, eyes | Something moves, breathes or watches behind the bars |
-| gate | gate_rattle, gate_creak | The gate shakes (latch, chain, impact), or creaks open and stays ajar |
-| lights | flicker | The lights die and buzz, then flash 3 times; a tall figure stands behind the gate as a black shape |
-| scare | face_flash | Blackout, then a face is right there at the bars with a screech |
-| climax | the_crawl | Silence, darkness, the latch, the gate bursts open, it crawls out in jerky lunges, leaps with a scream, blackout. Once per run, from DANGER (40 s) |
+| ambient | silence, whisper, footsteps, breathing, darken, false_alarm, distorted_voice | Sound and darkness only. Footsteps come closer and stop. The false alarm builds to a climax and cuts to silence: nothing comes. `darken` persists. |
+| watcher | watcher_appears, watcher_step, unfold | Glitch: someone at the end of the hall. Blackout: it is closer. Something crouched at the end stands up, joint by joint, too tall. |
+| feed | cam_cut, flicker | CAM 02 shows the crawler above camera 1. The lights die and buzz and flash 3 times; something stands in the corridor as a black shape. |
+| scare | crawler_rush, face_reveal | The crawler rushes and drops into the lens (full screen, screech, impact). LOW LIGHT, the image slowly gains up, the Face is already there; its mouth opens with a scream (full screen). |
+| climax | the_approach | Darkness. Each flash, the Watcher is closer. Then it is in the lens, jaw open, scream, blackout. Once per run. |
+
+The biggest scares break out of the window and fill the screen for a moment, then the game screen returns exactly as it was.
 
 ## Rules (Knowledge Base)
 
-SETTLING (quiet after each event), GATE-AJAR (no creak while ajar), GATE-ALREADY-OPEN (no rattle or creak after the gate is open), CLIMAX-SPENT (once per run), CLIMAX-NEEDS-TRACKING (10 s of stable tracking first).
+SETTLING, WATCHER-ALREADY-HERE (it cannot appear twice), WATCHER-ABSENT (no step before it appears), WATCHER-AT-LIMIT (no closer than distance 3 outside the climax), CLIMAX-NEEDS-WATCHER (the approach is the payoff: only after the Watcher came at least halfway), CLIMAX-SPENT (once per run), CLIMAX-NEEDS-TRACKING (10 s of stable tracking).
 
 ## Director (Minimax) model
 
-The search state includes the gate (closed, ajar or open), whether the climax is spent, and the settle time. An ajar or open gate adds pressure every round (presence), waiting right after an event is rewarded, and a participant who had the climax on their previous attempt gets a penalty on it (held in memory only, never stored). Simulation over 12 seeds: the crawl happens in every 2-minute run, between 43 and 71 s, with different build-ups each time and about 12 waits out of 30 decisions.
+The search state includes the Watcher's distance, a dread level, whether the climax is spent, and the settle time. A Watcher in the corridor presses on the player every round, more the closer it is (presence 0.05 / 0.08 / 0.11). A jumpscare leaves lasting dread (0.06 per round) and the approach more (0.09). Both are design assumptions, like every number in the model.
 
-## Sound
+Measured by simulating 12 two-minute runs through the real Knowledge, Director, Coordinator and Horror agents (fake time, seeds 1-12):
 
-- Drone bed (synthesized) that rises with the threat level.
-- Recorded samples for the gate's metal and the breathing: latch, impact, breath, scrape (`public/assets/dont-blink/audio`).
-- Synthesized: wind (wandering howl, gusts), whispers, distorted voice, creak (stick-slip), chain clank, electrical buzz with zaps, scuttling claws that speed up, low growl, the **screech** and the **scream** (distorted saw voices through vocal formants, ring-modulated, with a shriek contour and a sub hit).
-- Measured in Chrome (offline render, RMS): scream and screech about −14 dB (the loudest); creak and scuttle about −17 dB; buzz and clank −21 to −25 dB; atmosphere −22 to −28 dB. A hard limiter caps every peak.
+- the approach happened in **12 of 12** runs, between 59 s and 99 s, always after the Watcher appeared (23-39 s) and stepped closer;
+- the crawler happened in 10 runs, the face reveal in 9;
+- 152 of 360 decisions were deliberate waits.
 
-## Safety (unchanged rules)
+The first version of this event set failed that simulation (no scares and no climax in any run: long events forced two rounds of quiet in the 3-round lookahead and the approach removed the Watcher's pressure). The dread term, the payoff rule and shorter settle times after the two long scares fixed it.
 
-- Flashes at most 3 per second (flicker: 0.6, 1.15, 2.1 s; crawl: 1.15, 1.9, 2.5 s; never more than 2 in any second), counted globally.
-- Reduced effects: no flashes, no impact sounds, quieter screams, soft crawl and leap (fade instead of lunge), gentle rattle. The OS "reduce motion" setting also applies.
-- While tracking is lost the darkness lifts so the prompt is readable, and events are cancelled.
-- A blink ends the run instantly; every pending cue and sound is cancelled and the gate and light reset.
+## Safety
 
-## Honest limits
+- Brightness only jumps on a `flash` cue, and every flash goes through the Horror Agent's limiter (max 3 per second, adjustable down in Admin Mode). Lights never strobe; the dying tube sags slowly. Tape tearing shifts rows sideways but never brightens.
+- Reduced effects: no flashes, no full-screen breakouts, no camera shake, quieter screams, softer motion. Checked in the live flow: 0 flashes and 0 breakouts.
+- Without WebGL the window shows NO SIGNAL and the game still works (tested).
+- While tracking is lost the screen-wide darkness lifts so the player can read the prompt.
 
-- Scariness has not been tested with people yet. The first playtest decides whether the timing and loudness work.
-- The scream is synthesized. A recorded scream would be stronger; one can replace it as a sample with no code changes beyond the library entry.
-- The crawler is a still image animated with jerky motion, not an animated character.
+## How it was checked
+
+- Unit and integration tests (310): event library timing, flash limits, the scene, the near-blink creep (cooldown, never during an event, never past 3), rules, the model, the full agent loop.
+- Every scare rendered as an exact frozen frame in headless Chrome (WebGL through SwiftShader) via a development-only `debugShow` hook, and checked by eye.
+- The live, agent-driven flow in the same browser: all three big scares break out to full screen and return; 6 flashes, none over the limit; no page errors.
+- Not yet checked: a real GPU, a real webcam with the new feed, real speakers in the exhibition room, and how frightening it is to a person. That needs a playtest.
+
+## Screenshots
+
+Rendered in headless Chrome (frozen frames): `docs/screenshots/` (the Watcher close, CAM 02 with the crawler, LOW LIGHT, the crawler scare, the face scare, the approach).

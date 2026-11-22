@@ -1,65 +1,31 @@
-/* The gate and the horror layer (Phase 8.6).
+/* The horror window (live camera feed) and the screen-wide horror layer (Phase 10).
    Safety: the ONLY sudden brightness jumps are .hx-flash elements, and the Horror Agent only renders
    those when the flash limiter allows it (max 3 per second; never with reduced effects). The darkness
-   overlay changes slowly. The .hx-soft / .gx-soft variants have no flashes, shaking or lunges. */
+   overlay changes slowly. Inside the feed, brightness follows the 3D lights, which also only flash on those same cues. */
 
-/* ---------- The gate (in the arena, where the eye used to be) ---------- */
-.gate-stage { position: relative; width: min(82%, 720px); aspect-ratio: 640 / 460; perspective: 1100px; }
-.gate-void { position: absolute; left: 6.25%; right: 6.25%; top: 6.5%; bottom: 0; overflow: hidden;
-  background: radial-gradient(ellipse 30% 22% at 50% 30%, rgba(120, 190, 120, 0.10), transparent 70%),
-              radial-gradient(ellipse 60% 50% at 50% 95%, rgba(60, 90, 60, 0.18), transparent 70%), #010201; }
-/* far away down the facility: a dying green fluorescent and mist */
-.gate-void::before { content: ''; position: absolute; left: 42%; top: 24%; width: 16%; height: 1.2%;
-  background: rgba(190, 255, 180, 0.55); box-shadow: 0 0 18px 6px rgba(150, 230, 140, 0.25); animation: tube 7s steps(1) infinite; }
-@keyframes tube { 0%, 61%, 64%, 100% { opacity: 1; } 62%, 63% { opacity: 0.3; } }
-.gate-void { box-shadow: inset 0 0 80px rgba(0, 0, 0, 0.9); }
-.gate-void::after { content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: radial-gradient(ellipse 55% 60% at 50% 60%, rgba(105, 135, 110, 0.28), transparent 75%); }
-.gate-lit { position: absolute; inset: 0; z-index: 0; animation: gate-lit 220ms ease-out both;
-  background: radial-gradient(ellipse 70% 80% at 50% 45%, #e8f1df, #9fb39a 70%, #4a5a48); }
-@keyframes gate-lit { 0% { opacity: 0; } 12% { opacity: 1; } 100% { opacity: 0; } }
-.gx { z-index: 1; }
-.gate-fog { position: absolute; inset: auto -10% -5% -10%; height: 45%;
-  background: radial-gradient(ellipse at 50% 100%, rgba(150, 175, 150, 0.16), transparent 70%); animation: fog 14s ease-in-out infinite alternate; }
-@keyframes fog { from { transform: translateX(-4%); } to { transform: translateX(4%); } }
-
-.gate-leaf { position: absolute; top: 6.5%; bottom: 0; width: 43.75%; transform-style: preserve-3d; z-index: 2;
-  transition: transform 3.6s cubic-bezier(0.45, 0.05, 0.55, 0.95); filter: drop-shadow(0 0 6px rgba(0, 0, 0, 0.9)); }
-.gate-leaf svg { width: 100%; height: 100%; display: block; }
-.gate-left { left: 6.25%; transform-origin: left center; }
-.gate-right { right: 6.25%; transform-origin: right center; }
-.gate-ajar .gate-left { transform: rotateY(-9deg); }
-.gate-ajar .gate-right { transform: rotateY(24deg); }
-.gate-open .gate-left { transform: rotateY(-76deg); transition: transform 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
-.gate-open .gate-right { transform: rotateY(80deg); transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
-.gate-arch { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; }
-.gate-rattle-full { animation: rattle 0.45s steps(6) 3; }
-.gate-rattle-soft { animation: rattle-soft 0.9s ease-in-out 1; }
-@keyframes rattle { 0% { translate: 0 0; } 20% { translate: -4px 1px; } 40% { translate: 5px -1px; } 60% { translate: -3px 0; } 80% { translate: 3px 1px; } 100% { translate: 0 0; } }
-@keyframes rattle-soft { 0%, 100% { translate: 0 0; } 50% { translate: 1.5px 0; } }
-
-/* behind the bars */
-.gx { position: absolute; animation-duration: var(--d); animation-fill-mode: both; }
-.gx-shadow { bottom: -2%; height: 98%; left: 0; animation-name: gx-walk; animation-timing-function: linear; }
-.gx-shadow svg, .gx-figure svg { height: 100%; width: auto; display: block; }
-@keyframes gx-walk { 0% { transform: translateX(-30%); opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { transform: translateX(330%); opacity: 0; } }
-.gx-shadow.gx-soft { animation-name: gx-walk-soft; }
-@keyframes gx-walk-soft { 0%, 100% { transform: translateX(250%); opacity: 0; } 50% { opacity: 0.6; } }
-.gx-eyes { width: 28%; animation-name: gx-eyes; filter: drop-shadow(0 0 8px rgba(240, 230, 200, 0.5)); }
-.gx-eyes-0 { left: 14%; top: 30%; } .gx-eyes-1 { left: 52%; top: 22%; } .gx-eyes-2 { left: 34%; top: 46%; }
-.gx-eyes svg { width: 100%; display: block; }
-.gx-eyes .de-eye { transform-box: fill-box; transform-origin: center; animation: de-open var(--d) ease-in-out both; }
-@keyframes gx-eyes { 0% { opacity: 0; } 15%, 80% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes de-open { 0%, 8% { transform: scaleY(0.05); } 18%, 55% { transform: scaleY(1); } 58% { transform: scaleY(0.1); } 62%, 85% { transform: scaleY(1); } 100% { transform: scaleY(0.05); } }
-.gx-figure { bottom: 0; height: 96%; left: 40%; animation-name: gx-figure; }
-@keyframes gx-figure { 0% { opacity: 0; } 10%, 90% { opacity: 1; } 100% { opacity: 0; } }
-.gx-figure svg { animation: gx-sway 2.4s ease-in-out infinite; transform-origin: 50% 100%; }
-@keyframes gx-sway { 0%, 100% { transform: rotate(-1.2deg); } 50% { transform: rotate(1.5deg) translateX(3px); } }
-.gx-face { inset: -6% 4% -12% 4%; display: grid; place-items: center; animation-name: gx-face; animation-timing-function: ease-out; }
-.gx-face img { width: 100%; height: 100%; object-fit: contain; filter: contrast(1.15) brightness(1.05); }
-@keyframes gx-face { 0% { opacity: 0; transform: scale(0.94); } 4% { opacity: 1; transform: scale(1.02); } 80% { opacity: 1; transform: scale(1.06); } 100% { opacity: 0; transform: scale(1.08); } }
-.gx-face.gx-soft { animation-name: gx-face-soft; }
-@keyframes gx-face-soft { 0%, 100% { opacity: 0; } 40%, 70% { opacity: 0.75; } }
+/* ---------- The horror window: a live camera feed (where the eye, then the gate, used to be) ---------- */
+.feed-stage { position: relative; width: min(86%, 760px); aspect-ratio: 16 / 9; }
+.feed-screen { position: absolute; inset: 0; background: #000; border: 1px solid rgba(182, 255, 60, 0.18);
+  box-shadow: 0 0 40px rgba(0, 0, 0, 0.9), inset 0 0 0 1px rgba(0, 0, 0, 0.8); overflow: hidden; }
+.feed-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+/* the biggest scares break out of the window and fill the screen for a moment */
+.feed-screen.feed-takeover { position: fixed; inset: 0; z-index: 45; border: 0; }
+.feed-hud { position: absolute; inset: 0; pointer-events: none; font: 600 clamp(9px, 1.5vw, 15px) 'Courier New', ui-monospace, monospace;
+  color: rgba(225, 255, 210, 0.85); text-shadow: 0 0 4px rgba(150, 255, 120, 0.6); letter-spacing: 0.08em; }
+.feed-hud > span { position: absolute; }
+.feed-rec { left: 4%; top: 5%; }
+.feed-rec i { display: inline-block; width: 0.65em; height: 0.65em; border-radius: 50%; background: #d92a1c; margin-right: 0.45em;
+  box-shadow: 0 0 6px #d92a1c; animation: rec 2s steps(1) infinite; }
+@keyframes rec { 0%, 50% { opacity: 1; } 51%, 100% { opacity: 0.25; } }
+.feed-cam { right: 4%; top: 5%; }
+.feed-hud[data-cam='01'] .feed-cam::after { content: 'CAM 01'; }
+.feed-hud[data-cam='02'] .feed-cam::after { content: 'CAM 02'; }
+.feed-time { left: 4%; bottom: 5%; }
+.feed-tag { right: 4%; bottom: 5%; opacity: 0.7; }
+.feed-low { left: 50%; top: 50%; translate: -50% -50%; font-size: 1.6em; color: #f2f2e8; text-shadow: none; opacity: 0; letter-spacing: 0.3em; }
+.feed-hud[data-lowlight='1'] .feed-low { opacity: 0.9; animation: low 1.6s ease-in-out infinite; }
+@keyframes low { 0%, 100% { opacity: 0.9; } 50% { opacity: 0.45; } }
+.feed-nosignal { left: 50%; top: 50%; translate: -50% -50%; font-size: 1.4em; }
 
 /* ---------- Screen-wide (HorrorLayer) ---------- */
 .horror-layer { position: fixed; inset: 0; z-index: 40; pointer-events: none; overflow: hidden; }
@@ -71,33 +37,9 @@
 .hx-blackout { position: absolute; inset: 0; background: #000; animation: hx-blackout var(--d) linear both; }
 @keyframes hx-blackout { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
 
-/* The crawl: out of the gate (centre of the arena) toward the viewer in jerky, stop-motion lunges. */
-.hx-crawl { position: absolute; left: calc((100vw - 340px) / 2); top: 52%; width: 38vw; translate: -50% -50%;
-  animation: hx-crawl var(--d) steps(9, end) both; }
-.hx-crawler { position: relative; width: 100%; display: block; filter: contrast(1.1) drop-shadow(0 0 40px #000); }
-.hx-crawl.hx-full .hx-crawler { animation: hx-twitch 0.13s steps(2) infinite; }
-@keyframes hx-crawl { 0% { transform: scale(0.1) rotate(-4deg); opacity: 0; } 12% { opacity: 0.9; } 45% { transform: scale(0.45) rotate(3deg) translateX(-3%); }
-  75% { transform: scale(0.95) rotate(-2deg) translateX(2%); } 100% { transform: scale(2.1) rotate(1deg) translateY(6%); opacity: 1; } }
-@keyframes hx-twitch { 0% { transform: translate(0, 0) skewX(0); } 50% { transform: translate(-1.5%, 0.8%) skewX(-2deg); } }
-.hx-crawl.hx-soft { animation: hx-crawl-soft var(--d) ease-in-out both; }
-@keyframes hx-crawl-soft { 0% { transform: scale(0.15); opacity: 0; } 30% { opacity: 0.7; } 100% { transform: scale(0.8); opacity: 0.7; } }
-
-/* The leap: it is on the screen. */
-.hx-leap { position: absolute; inset: 0; background: radial-gradient(ellipse at center, #120404, #000 70%); animation: hx-leap-bg var(--d) linear both; }
-.hx-leap img { position: absolute; left: 50%; top: 50%; translate: -50% -50%; height: 135vh; width: auto; animation: hx-leap var(--d) cubic-bezier(0.1, 0.9, 0.2, 1) both;
-  filter: contrast(1.25) saturate(0.7) drop-shadow(0 0 60px #000); }
-@keyframes hx-leap-bg { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes hx-leap { 0% { transform: scale(0.35); } 7% { transform: scale(1.12) translate(6px, -4px) rotate(-2deg); }
-  12% { transform: scale(1.1) translate(-7px, 5px) rotate(1.5deg); } 17% { transform: scale(1.13) translate(5px, 2px); }
-  22% { transform: scale(1.11) translate(-3px, -3px); } 100% { transform: scale(1.22); } }
-.hx-leap.hx-soft { background: rgba(0, 0, 0, 0.8); }
-.hx-leap.hx-soft img { height: 80vh; animation: hx-leap-soft var(--d) ease-in-out both; }
-@keyframes hx-leap-soft { 0%, 100% { opacity: 0; } 30%, 75% { opacity: 0.85; } }
-
 @media (prefers-reduced-motion: reduce) {
   .hx-flash { display: none; }
-  .gate-rattle-full { animation: rattle-soft 0.9s ease-in-out 1; }
-  .hx-leap img, .hx-crawl { animation-timing-function: ease-in-out !important; }
+  .feed-rec i, .feed-hud[data-lowlight='1'] .feed-low { animation: none; }
 }
 
 /* Control Center panel */

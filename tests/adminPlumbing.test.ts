@@ -46,9 +46,9 @@ describe('Flash limiter hard cap (CLAUDE.md rule 6)', () => {
     l.setMax(2.9); expect(l.max).toBe(2);
   });
   it('the Horror Agent follows a lowered limit while it runs (Admin Mode changes the shared settings object)', () => {
-    const original = HORROR_SCRIPTS.wind;
+    const original = HORROR_SCRIPTS.whisper;
     const flashCues: Cue[] = [0, 100, 200].map((atMs) => ({ kind: 'visual', effect: 'flash', atMs, durationMs: 50, flash: true }));
-    (HORROR_SCRIPTS as Record<string, unknown>).wind = { cues: flashCues };
+    (HORROR_SCRIPTS as Record<string, unknown>).whisper = { cues: flashCues };
     try {
       const run = (limit: number, change?: number) => {
         const sched = new ManualScheduler(); const clock = new FakeClock(); const bus = new EventBus(() => clock.now());
@@ -56,7 +56,7 @@ describe('Flash limiter hard cap (CLAUDE.md rule 6)', () => {
         const agent = new HorrorAgent(bus, { survivalMs: () => 0, audio: new NullAudio(), scheduler: sched, clock, effects: () => ({ reduced: false }), settings });
         bus.emit('PHASE_CHANGED', { from: 'COUNTDOWN', to: 'ACTIVE' });
         if (change !== undefined) settings.maxFlashesPerSecond = change; // the operator lowers it after start-up
-        bus.emit('HORROR_EVENT_SELECTED', { eventId: 'wind', reason: 'test' });
+        bus.emit('HORROR_EVENT_SELECTED', { eventId: 'whisper', reason: 'test' });
         for (let i = 0; i < 40; i++) { clock.advance(10); sched.advance(10); }
         return agent.getSnapshot().flashes;
       };
@@ -64,7 +64,7 @@ describe('Flash limiter hard cap (CLAUDE.md rule 6)', () => {
       expect(run(3, 1)).toEqual({ shown: 1, softened: 2 });
       expect(run(3, 0)).toEqual({ shown: 0, softened: 3 });
     } finally {
-      (HORROR_SCRIPTS as Record<string, unknown>).wind = original;
+      (HORROR_SCRIPTS as Record<string, unknown>).whisper = original;
     }
   });
 });

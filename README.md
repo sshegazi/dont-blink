@@ -1,11 +1,11 @@
 # DON'T BLINK: An Adaptive Multi-Agent Horror Experiment
 
 A webcam staring-challenge game built for an undergraduate AI course and a live university exhibition.
-The player stares at a rusted iron gate in a ruined neon city while an adaptive "director" decides what comes out of the dark behind it: wind and whispers, shadows and eyes behind the bars, the lights failing, and once per run, something that crawls out and leaps. **The first confirmed blink ends the run.**
+The player stares at a night-vision security feed of a corridor deep in a facility, inside a ruined neon city, while an adaptive "director" decides what happens in it: footsteps and whispers, a pale figure at the far end that is closer every time you look, the lights failing, a thing on the ceiling, a face in the dark, and once per run, the approach. The figure also moves whenever your eyes start to close. **The first confirmed blink ends the run.**
 
 Everything runs locally on one laptop: no cloud backend, no external AI API, and no webcam frames are ever stored.
 
-> **Status:** Phase 10 (demo mode with a simulated participant) delivered, 346 tests passing. Phases 0–10 done; the final documents remain. Real-camera, exhibition-display and speaker checks are still to be done on the exhibition laptop. See [Roadmap](#roadmap).
+> **Status:** Horror overhaul (live 3D night-vision camera feed, three creatures; layout unchanged) delivered on top of Phase 10. Phase 10 (demo mode with a simulated participant) delivered, TESTCOUNT tests passing. Phases 0–10 done; the final documents remain. Real-camera, exhibition-display and speaker checks are still to be done on the exhibition laptop. See [Roadmap](#roadmap).
 
 ## AI course topics implemented
 
@@ -42,7 +42,7 @@ Design write-ups: [`docs/knowledge-base.md`](docs/knowledge-base.md), [`docs/sea
 - The Director only *proposes* events; the Orchestrator approves or vetoes each one (settle-in, frozen, recovery after tracking loss, operator hold) before the Horror Agent plays it.
 - Tracking loss is **never** a blink: it pauses the run and asks the player to reposition.
 - The AI Control Center (`#/control`) shows the knowledge base, fired rules, the Director's search tree with pruned branches, and the Horror Agent's execution log, with a preview button for every event.
-- Monster art and recorded sounds were made for this project (`public/assets/dont-blink/`); the scream, wind, creak and other sounds are synthesized in the browser. Use the Control Center in the same tab as the game.
+- The corridor and the creatures are rendered live with three.js and drawn from code; the only model file is a CC BY 3.0 head scan (see Credits). Recorded sounds were made for this project (`public/assets/dont-blink/audio/`); the scream, footsteps, wind, static and other sounds are synthesized in the browser. Use the Control Center in the same tab as the game.
 
 ## Tech stack
 
@@ -96,8 +96,9 @@ scripts/         MediaPipe setup
 | 7 | Orchestrator (coordination policies, feed watchdog, session lifecycle, run report, milestones, agent registry) | ✅ Done |
 | 8 | Performance Agent (IndexedDB results, leaderboard, personal best, live standing, survival model) | ✅ Done |
 | 8.5 | Glass encounter (photoreal room) | ↩️ Tried and replaced; engine improvements kept |
-| 8.6 | The gate: scarier monsters, louder screams, darkness, flashes, the crawl (original look) | 🟡 Delivered, awaiting playtest |
+| 8.6 | The gate: scarier monsters, louder screams, darkness, flashes, the crawl (original look) | ↩️ Replaced by the horror overhaul |
 | 9 | Admin Mode (PIN, results search/export/import/delete, settings, testing mode, operator cancel) and the second-screen console | ✅ Done (see `docs/admin-mode.md`) |
+| — | Horror overhaul: live 3D night-vision camera feed, the Watcher, the crawler, the face, near-blink creep (see `docs/horror-design.md`) | 🟡 Delivered, awaiting playtest |
 | 10 | Demo mode: a simulated participant plays a whole run without a webcam (see `docs/demo-mode.md`) | ✅ Done |
 | 11 | Final docs: architecture diagram, testing report, known limitations, exhibition and troubleshooting guides | ⏳ |
 
@@ -110,3 +111,10 @@ scripts/         MediaPipe setup
 ## Course project
 
 Course project for CS3501 Introduction to Artificial Intelligence, Prince Sattam bin Abdulaziz University (individual project, Sarah Mohammed Osman). Conventions for contributors (and AI assistants) are in [`CLAUDE.md`](CLAUDE.md); running context is in [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md).
+
+## Credits
+
+- **Head scan:** "Infinite, 3D Head Scan" by Lee Perry-Smith, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Based on a work at www.triplegangers.com. Files from the three.js examples (`examples/models/gltf/LeePerrySmith`). Changed in this project: deformed and re-lit at runtime by a shader (black eyes, a jaw that opens too far). Full notice: `public/assets/dont-blink/models/head/LICENSE.txt`.
+- **three.js** (MIT) for rendering.
+- Everything else visual (corridor, textures, the Watcher's body, the crawler, the camera look) is generated in code for this project.
+

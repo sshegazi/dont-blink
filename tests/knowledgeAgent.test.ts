@@ -45,56 +45,58 @@ describe('KnowledgeAgent: rule "threat increased -> re-evaluate the actions"', (
 
 describe('KnowledgeAgent: availability of horror events', () => {
   it('gates events by threat level', () => {
-    const { clock, at } = setup();
+    const { clock, bus, at } = setup();
+    bus.emit('SCENE_CHANGED', { watcher: 2, dark: 0 }); // the approach also needs the Watcher halfway
     const calm = at(1000);
-    expect(calm.available).toContain('shadow_pass');
-    expect(calm.available).not.toContain('the_crawl');
-    expect(calm.unavailable).toContainEqual({ event: 'the_crawl', reason: 'threat_too_low' });
-    clock.advance(11_000); // the crawl also needs 10 s of stable tracking
-    expect(at(45_000).available).toContain('the_crawl');
+    expect(calm.available).toContain('footsteps');
+    expect(calm.available).not.toContain('the_approach');
+    expect(calm.unavailable).toContainEqual({ event: 'the_approach', reason: 'threat_too_low' });
+    clock.advance(11_000); // the approach also needs 10 s of stable tracking
+    expect(at(45_000).available).toContain('the_approach');
   });
   it('rule "recently executed -> temporarily unavailable": cooldown starts, then expires', () => {
     const { bus, clock, at } = setup();
     at(1000);
-    bus.emit('HORROR_EVENT_STARTED', { eventId: 'shadow_pass', durationMs: 4000 });
-    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'shadow_pass', cancelled: false });
+    bus.emit('HORROR_EVENT_STARTED', { eventId: 'footsteps', durationMs: 4000 });
+    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'footsteps', cancelled: false });
     clock.advance(2000);
-    expect(at(5000).unavailable).toContainEqual({ event: 'shadow_pass', reason: 'cooldown' });
-    clock.advance(10_001); // shadow_pass cooldown is 12 s
+    expect(at(5000).unavailable).toContainEqual({ event: 'footsteps', reason: 'cooldown' });
+    clock.advance(16_001); // footsteps cooldown is 18 s
     const later = at(15_000);
-    expect(later.unavailable).not.toContainEqual({ event: 'shadow_pass', reason: 'cooldown' });
-    expect(later.available).toContain('shadow_pass');
+    expect(later.unavailable).not.toContainEqual({ event: 'footsteps', reason: 'cooldown' });
+    expect(later.available).toContain('footsteps');
   });
   it('no overlapping events: everything is unavailable while one is running', () => {
     const { bus, clock, at } = setup();
     at(1000);
-    bus.emit('HORROR_EVENT_STARTED', { eventId: 'shadow_pass', durationMs: 4000 });
+    bus.emit('HORROR_EVENT_STARTED', { eventId: 'footsteps', durationMs: 4000 });
     const s = at(1500);
     expect(s.available).toEqual([]);
     expect(s.unavailable.filter((u) => u.reason === 'busy').length).toBe(EVENT_FRAMES.length);
-    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'shadow_pass', cancelled: false });
+    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'footsteps', cancelled: false });
     clock.advance(2000); // past the shadow's settle time
     expect(at(1600).available.length).toBeGreaterThan(0);
   });
   it('a cooldown is per event: other events stay available', () => {
     const { bus, clock, at } = setup();
     at(1000);
-    bus.emit('HORROR_EVENT_STARTED', { eventId: 'shadow_pass', durationMs: 4000 });
-    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'shadow_pass', cancelled: false });
+    bus.emit('HORROR_EVENT_STARTED', { eventId: 'footsteps', durationMs: 4000 });
+    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'footsteps', cancelled: false });
     clock.advance(2000);
     const s = at(5000);
     expect(s.available).toContain('whisper');
-    expect(s.available).not.toContain('shadow_pass');
+    expect(s.available).not.toContain('footsteps');
   });
 });
 
-describe('KnowledgeAgent: gate rules', () => {
-  const danger = () => { const k = setup(); k.clock.advance(11_000); k.at(45_000); return k; };
+describe('KnowledgeAgent: corridor rules', () => {
+  /** DANGER, tracking long stable, and the Watcher already halfway down the corridor. */
+  const danger = () => { const k = setup(); k.clock.advance(11_000); k.bus.emit('SCENE_CHANGED', { watcher: 2, dark: 0 }); k.at(45_000); return k; };
   it('SETTLING: after an event, nothing starts until its settle time has passed', () => {
     const { bus, clock, at } = setup();
     at(1000);
-    bus.emit('HORROR_EVENT_STARTED', { eventId: 'gate_rattle', durationMs: 1800 });
-    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'gate_rattle', cancelled: false }); // settle 2.5 s
+    bus.emit('HORROR_EVENT_STARTED', { eventId: 'flicker', durationMs: 3000 });
+    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'flicker', cancelled: false }); // settle 2.5 s
     clock.advance(1000);
     const settling = at(4000);
     expect(settling.available).toEqual([]);
@@ -102,55 +104,69 @@ describe('KnowledgeAgent: gate rules', () => {
     clock.advance(1600);
     expect(at(5600).unavailable.some((u) => u.reason === 'settling')).toBe(false);
   });
-  it('GATE-AJAR: the gate cannot creak open while it is already ajar; it can still rattle', () => {
+  it('WATCHER-ABSENT: it cannot step closer before it has appeared', () => {
     const { bus, at } = danger();
-    bus.emit('SCENE_CHANGED', { gate: 'ajar', dark: 0 });
+    bus.emit('SCENE_CHANGED', { watcher: 0, dark: 0 });
     const s = at(46_000);
-    expect(s.unavailable).toContainEqual({ event: 'gate_creak', reason: 'gate_ajar' });
-    expect(s.unavailable).not.toContainEqual({ event: 'gate_rattle', reason: 'gate_open' });
+    expect(s.unavailable).toContainEqual({ event: 'watcher_step', reason: 'watcher_absent' });
+    expect(s.available).toContain('watcher_appears');
   });
-  it('GATE-ALREADY-OPEN: once open, the gate cannot rattle or creak', () => {
+  it('WATCHER-ALREADY-HERE: once in the corridor it cannot appear again, but it can step closer', () => {
     const { bus, at } = danger();
-    bus.emit('SCENE_CHANGED', { gate: 'open', dark: 0.4 });
+    bus.emit('SCENE_CHANGED', { watcher: 1, dark: 0 });
     const s = at(46_000);
-    expect(s.unavailable).toContainEqual({ event: 'gate_rattle', reason: 'gate_open' });
-    expect(s.unavailable).toContainEqual({ event: 'gate_creak', reason: 'gate_open' });
+    expect(s.unavailable).toContainEqual({ event: 'watcher_appears', reason: 'watcher_present' });
+    expect(s.available).toContain('watcher_step');
   });
-  it('CLIMAX-SPENT: the crawl happens at most once per run, and is available again next run', () => {
+  it('WATCHER-AT-LIMIT: at distance 3 it comes no closer outside the climax', () => {
+    const { bus, at } = danger();
+    bus.emit('SCENE_CHANGED', { watcher: 3, dark: 0.4 });
+    const s = at(46_000);
+    expect(s.unavailable).toContainEqual({ event: 'watcher_step', reason: 'watcher_close' });
+    expect(s.available).toContain('the_approach');
+  });
+  it('CLIMAX-NEEDS-WATCHER: the approach is the payoff, only after the Watcher came at least halfway', () => {
+    const { bus, at } = danger();
+    bus.emit('SCENE_CHANGED', { watcher: 1, dark: 0 });
+    expect(at(46_000).unavailable).toContainEqual({ event: 'the_approach', reason: 'watcher_not_close' });
+    bus.emit('SCENE_CHANGED', { watcher: 2, dark: 0 });
+    expect(at(46_500).available).toContain('the_approach');
+  });
+  it('CLIMAX-SPENT: the approach happens at most once per run, and is available again next run', () => {
     const { bus, clock, at } = danger();
-    expect(at(45_500).available).toContain('the_crawl');
-    bus.emit('HORROR_EVENT_STARTED', { eventId: 'the_crawl', durationMs: 5500 });
-    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'the_crawl', cancelled: false });
+    expect(at(45_500).available).toContain('the_approach');
+    bus.emit('HORROR_EVENT_STARTED', { eventId: 'the_approach', durationMs: 5500 });
+    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'the_approach', cancelled: false });
     clock.advance(30_000);
-    expect(at(80_000).unavailable).toContainEqual({ event: 'the_crawl', reason: 'already_spent' });
+    expect(at(80_000).unavailable).toContainEqual({ event: 'the_approach', reason: 'already_spent' });
     bus.emit('PHASE_CHANGED', { from: 'RESULT', to: 'REGISTRATION' });
     bus.emit('PHASE_CHANGED', { from: 'COUNTDOWN', to: 'ACTIVE' });
-    expect(at(0).unavailable).not.toContainEqual({ event: 'the_crawl', reason: 'already_spent' });
+    expect(at(0).unavailable).not.toContainEqual({ event: 'the_approach', reason: 'already_spent' });
   });
-  it('CLIMAX-NEEDS-TRACKING: after a tracking loss, the crawl waits for 10 s of stable tracking', () => {
+  it('CLIMAX-NEEDS-TRACKING: after a tracking loss, the approach waits for 10 s of stable tracking', () => {
     const { bus, clock, at } = danger();
-    expect(at(45_500).available).toContain('the_crawl');
+    expect(at(45_500).available).toContain('the_approach');
     bus.emit('TRACKING_LOST', { reason: 'no_face' });
     bus.emit('FACE_DETECTED', { confidence: 1 });
     clock.advance(4000);
-    expect(at(49_000).unavailable).toContainEqual({ event: 'the_crawl', reason: 'tracking_unstable' });
+    expect(at(49_000).unavailable).toContainEqual({ event: 'the_approach', reason: 'tracking_unstable' });
     clock.advance(6001);
-    expect(at(55_000).available).toContain('the_crawl');
+    expect(at(55_000).available).toContain('the_approach');
   });
-  it('explains why: the gate rule can be traced to its facts', () => {
+  it('explains why: the Watcher rule can be traced to its facts', () => {
     const { bus, agent, at } = danger();
-    bus.emit('SCENE_CHANGED', { gate: 'open', dark: 0.4 });
+    bus.emit('SCENE_CHANGED', { watcher: 3, dark: 0.4 });
     at(46_000);
-    const w = agent.base.why('unavailable(gate_rattle,gate_open)')!;
-    expect(w.rule).toBe('GATE-ALREADY-OPEN');
-    expect(w.because.map((b) => b.fact)).toEqual(expect.arrayContaining(['family(gate_rattle,gate)', 'gate(open)']));
+    const w = agent.base.why('unavailable(watcher_step,watcher_close)')!;
+    expect(w.rule).toBe('WATCHER-AT-LIMIT');
+    expect(w.because.map((b) => b.fact)).toEqual(expect.arrayContaining(['watcher(3)']));
   });
-  it('tells the Director the scene: the gate and whether the climax is spent', () => {
+  it('tells the Director the scene: the Watcher and whether the climax is spent', () => {
     const { bus, at, agent } = danger();
-    bus.emit('SCENE_CHANGED', { gate: 'ajar', dark: 0 });
-    bus.emit('HORROR_EVENT_STARTED', { eventId: 'the_crawl', durationMs: 5500 });
+    bus.emit('SCENE_CHANGED', { watcher: 2, dark: 0 });
+    bus.emit('HORROR_EVENT_STARTED', { eventId: 'the_approach', durationMs: 5500 });
     at(46_000);
-    expect(agent.directorInputs()).toMatchObject({ gate: 'ajar', climaxSpent: true });
+    expect(agent.directorInputs()).toMatchObject({ watcher: 2, climaxSpent: true });
   });
 });
 
@@ -249,14 +265,14 @@ describe('KnowledgeAgent: inspectability and reset', () => {
   it('forgets the previous participant when the session resets', () => {
     const { bus, clock, at } = setup();
     for (let i = 0; i < 4; i++) bus.emit('EYES_OPEN', { left: 0.4, right: 0.4, confidence: 1 });
-    bus.emit('HORROR_EVENT_STARTED', { eventId: 'shadow_pass', durationMs: 4000 });
-    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'shadow_pass', cancelled: false });
+    bus.emit('HORROR_EVENT_STARTED', { eventId: 'footsteps', durationMs: 4000 });
+    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'footsteps', cancelled: false });
     clock.advance(100);
     bus.emit('PHASE_CHANGED', { from: 'RESULT', to: 'REGISTRATION' });
     bus.emit('PHASE_CHANGED', { from: 'COUNTDOWN', to: 'ACTIVE' });
     const s = at(0);
     expect(s.strainSigns).toBe(0);
-    expect(s.unavailable).not.toContainEqual({ event: 'shadow_pass', reason: 'cooldown' });
+    expect(s.unavailable).not.toContainEqual({ event: 'footsteps', reason: 'cooldown' });
   });
 });
 
@@ -264,9 +280,9 @@ describe('KnowledgeAgent: log readability', () => {
   it('summarises many simultaneous retractions in a single log line', () => {
     const { bus, at } = setup();
     at(1000);
-    bus.emit('HORROR_EVENT_STARTED', { eventId: 'shadow_pass', durationMs: 4000 }); // one "busy" fact per event appears
+    bus.emit('HORROR_EVENT_STARTED', { eventId: 'footsteps', durationMs: 4000 }); // one "busy" fact per event appears
     const before = at(1100).log.length;
-    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'shadow_pass', cancelled: false }); // ...and all vanish
+    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'footsteps', cancelled: false }); // ...and all vanish
     const added = at(1200).log.slice(before).filter((l) => l.kind === 'retracted');
     expect(added).toHaveLength(1);
     expect(added[0]!.text).toMatch(/and \d+ more no longer hold/);

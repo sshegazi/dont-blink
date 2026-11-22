@@ -122,29 +122,51 @@ describe('Horror Agent: execution', () => {
   it('plays a selected event: STARTED, its cues, then COMPLETED after the frame duration', () => {
     const h = setup();
     h.startRun();
-    h.select('gate_rattle');
+    h.select('unfold');
     expect(h.names()).toContain('HORROR_EVENT_STARTED');
-    expect(h.agent.getSnapshot().visuals.map((v) => v.effect)).toEqual(['rattle']);
-    expect(h.audio.played.map((p) => p.sound)).toEqual(['latch']);
-    h.advance(1790);
+    expect(h.agent.getSnapshot().visuals.map((v) => v.effect)).toEqual(['unfold']);
+    h.advance(700);
+    expect(h.audio.played.map((p) => p.sound)).toEqual(['creak']);
+    h.advance(4280);
     expect(h.names()).not.toContain('HORROR_EVENT_COMPLETED');
-    h.advance(20);
-    expect(h.events.find((e) => e.name === 'HORROR_EVENT_COMPLETED')?.payload).toEqual({ eventId: 'gate_rattle', cancelled: false });
+    h.advance(30);
+    expect(h.events.find((e) => e.name === 'HORROR_EVENT_COMPLETED')?.payload).toEqual({ eventId: 'unfold', cancelled: false });
     expect(h.agent.getSnapshot()).toMatchObject({ current: null, visuals: [] });
   });
-  it('the crawl runs in order: latch, gate bursts open, crawl, leap with scream, blackout', () => {
+  it('the approach runs in order: darkness, the Watcher closer at each flash, the lunge with a scream, then gone', () => {
     const h = setup();
     h.startRun();
-    h.select('the_crawl');
+    h.select('the_approach');
     expect(h.audio.lastAmbient).toBe(0);                           // silence first
-    expect(h.agent.getSnapshot().scene.dark).toBe(0.85);
-    h.advance(700);  expect(h.audio.played.map((p) => p.sound)).toContain('latch');
-    h.advance(450);  expect(h.agent.getSnapshot().scene.gate).toBe('open');
-    h.advance(250);  expect(h.agent.getSnapshot().visuals.map((v) => v.effect)).toContain('crawl');
-    h.advance(1100); expect(h.agent.getSnapshot().visuals.map((v) => v.effect)).toContain('leap');
+    expect(h.agent.getSnapshot().scene.dark).toBe(0.9);
+    h.advance(550);  expect(h.agent.getSnapshot().scene.watcher).toBe(2);
+    h.advance(700);  expect(h.agent.getSnapshot().scene.watcher).toBe(3);
+    h.advance(700);  expect(h.agent.getSnapshot().scene.watcher).toBe(4);
+    h.advance(700);  expect(h.agent.getSnapshot().visuals.map((v) => v.effect)).toContain('approach');
     expect(h.audio.played.map((p) => p.sound)).toContain('scream');
-    h.advance(1400); expect(h.agent.getSnapshot().visuals.map((v) => v.effect)).toContain('blackout');
-    h.advance(1610); expect(h.agent.getSnapshot()).toMatchObject({ current: null, scene: { gate: 'open', dark: 0.45 } });
+    expect(h.agent.getSnapshot().flashes.shown).toBe(4);
+    h.advance(1550); expect(h.agent.getSnapshot().visuals.map((v) => v.effect)).toContain('blackout');
+    h.advance(1350); expect(h.agent.getSnapshot()).toMatchObject({ current: null, scene: { watcher: 0, dark: 0.45 } });
+  });
+  it('the face in the dark: LOW LIGHT for almost 4 s of silence, then the scream', () => {
+    const h = setup();
+    h.startRun();
+    h.select('face_reveal');
+    expect(h.agent.getSnapshot().visuals.map((v) => v.effect)).toEqual(['lowlight']);
+    h.advance(3850);
+    expect(h.audio.played.map((p) => p.sound)).toEqual(['breath']);
+    h.advance(100);
+    expect(h.audio.played.map((p) => p.sound)).toEqual(expect.arrayContaining(['scream', 'impact']));
+  });
+  it('the false alarm builds and then cuts to silence: nothing appears', () => {
+    const h = setup();
+    h.startRun();
+    h.select('false_alarm');
+    expect(h.audio.lastAmbient).toBeGreaterThan(1);
+    h.advance(4050);
+    expect(h.audio.lastAmbient).toBe(0);
+    expect(h.agent.getSnapshot().visuals).toEqual([]);
+    expect(h.agent.getSnapshot().scene.watcher).toBe(0);
   });
   it('plays every event in the library without errors', () => {
     for (const f of EVENT_FRAMES) {
@@ -173,16 +195,22 @@ describe('Horror Agent: execution', () => {
   });
 });
 
-describe('Horror Agent: the persistent scene (gate and darkness)', () => {
+describe('Horror Agent: the persistent scene (the Watcher and the darkness)', () => {
   const scenes = (h: ReturnType<typeof setup>) => h.events.filter((e) => e.name === 'SCENE_CHANGED').map((e) => e.payload);
-  it('the creak leaves the gate ajar, and it STAYS ajar', () => {
+  it('the Watcher appears at the far end and STAYS there', () => {
     const h = setup();
     h.startRun();
-    h.select('gate_creak'); h.advance(200);
-    expect(h.agent.getSnapshot().scene.gate).toBe('ajar');
+    h.select('watcher_appears'); h.advance(200);
+    expect(h.agent.getSnapshot().scene.watcher).toBe(1);
     h.advance(30_000);
-    expect(h.agent.getSnapshot().scene.gate).toBe('ajar');
-    expect(scenes(h)).toEqual([{ gate: 'ajar', dark: 0 }]);
+    expect(h.agent.getSnapshot().scene.watcher).toBe(1);
+    expect(scenes(h)).toEqual([{ watcher: 1, dark: 0 }]);
+  });
+  it('each step brings it one closer, never closer than 3 outside the climax', () => {
+    const h = setup();
+    h.startRun();
+    for (let i = 0; i < 5; i++) { h.select('watcher_step'); h.advance(15_000); }
+    expect(scenes(h).map((x) => (x as { watcher: number }).watcher)).toEqual([1, 2, 3]);
   });
   it('the darkness persists after the event that caused it', () => {
     const h = setup();
@@ -190,33 +218,57 @@ describe('Horror Agent: the persistent scene (gate and darkness)', () => {
     h.select('darken'); h.advance(20_000);
     expect(h.agent.getSnapshot().scene.dark).toBe(0.55);
   });
-  it('the gate never closes again: an open gate does not go back to ajar', () => {
+  it('ending the run mid-approach: stops the sounds, cancels what is pending, resets the scene', () => {
     const h = setup();
     h.startRun();
-    h.select('the_crawl'); h.advance(5500);
-    h.select('gate_creak'); h.advance(4000);
-    expect(h.agent.getSnapshot().scene.gate).toBe('open');
-  });
-  it('ending the run mid-crawl: stops the sounds, cancels what is pending, resets the scene', () => {
-    const h = setup();
-    h.startRun();
-    h.select('the_crawl');
-    h.advance(1500);                     // gate open, crawl started, leap and scream still pending
+    h.select('the_approach');
+    h.advance(1500);                     // Watcher at 3, lunge and scream still pending
     h.bus.emit('PHASE_CHANGED', { from: 'ACTIVE', to: 'ELIMINATED' });
-    expect(h.audio.stopped).toEqual(expect.arrayContaining(['growl', 'scuttle']));
+    expect(h.audio.stopped).toContain('growl');
     h.advance(6000);
     expect(h.audio.played.map((p) => p.sound)).not.toContain('scream');
-    expect(h.agent.getSnapshot().scene).toEqual({ gate: 'closed', dark: 0 });
-    expect(scenes(h).at(-1)).toEqual({ gate: 'closed', dark: 0 });
+    expect(h.agent.getSnapshot().scene).toEqual({ watcher: 0, dark: 0 });
+    expect(scenes(h).at(-1)).toEqual({ watcher: 0, dark: 0 });
     expect(h.sched.pending()).toBe(0);
   });
-  it('each run starts with the gate closed and the light normal', () => {
+  it('each run starts with an empty corridor and the light normal', () => {
     const h = setup();
     h.startRun();
-    h.select('gate_creak'); h.advance(4000);
+    h.select('watcher_appears'); h.advance(4000);
     h.bus.emit('PHASE_CHANGED', { from: 'ACTIVE', to: 'ELIMINATED' });
     h.startRun();
-    expect(h.agent.getSnapshot().scene).toEqual({ gate: 'closed', dark: 0 });
+    expect(h.agent.getSnapshot().scene).toEqual({ watcher: 0, dark: 0 });
+  });
+});
+
+describe('Horror Agent: it moves when your eyes close', () => {
+  const nearBlink = (h: ReturnType<typeof setup>) => h.bus.emit('EYES_CLOSED_CANDIDATE', { left: 0.1, right: 0.1 } as never);
+  it('a near-blink brings the Watcher one step closer, with a glitch and static', () => {
+    const h = setup();
+    h.startRun();
+    h.select('watcher_appears'); h.advance(5000);
+    nearBlink(h);
+    expect(h.agent.getSnapshot().scene.watcher).toBe(2);
+    expect(h.agent.getSnapshot().visuals.map((v) => v.effect)).toEqual(['glitch']);
+    expect(h.audio.played.at(-1)?.sound).toBe('static');
+    expect(h.agent.getSnapshot().log.at(-1)).toMatchObject({ eventId: 'near_blink', outcome: 'played' });
+  });
+  it('does nothing when the corridor is empty, during an event, or more often than every 6 s', () => {
+    const h = setup();
+    h.startRun();
+    nearBlink(h);
+    expect(h.agent.getSnapshot().scene.watcher).toBe(0);           // nothing there to move
+    h.select('watcher_appears'); h.advance(200);
+    nearBlink(h);
+    expect(h.agent.getSnapshot().scene.watcher).toBe(1);           // an event is playing
+    h.advance(4900);
+    nearBlink(h); expect(h.agent.getSnapshot().scene.watcher).toBe(2);
+    h.advance(3000);
+    nearBlink(h); expect(h.agent.getSnapshot().scene.watcher).toBe(2); // too soon
+    h.advance(3100);
+    nearBlink(h); expect(h.agent.getSnapshot().scene.watcher).toBe(3);
+    h.advance(7000);
+    nearBlink(h); expect(h.agent.getSnapshot().scene.watcher).toBe(3); // closest it gets before the climax
   });
 });
 
@@ -232,17 +284,17 @@ describe('Horror Agent: safety rules', () => {
   it('rejects an event that is still cooling down', () => {
     const h = setup();
     h.startRun();
-    h.select('shadow_pass');           // cooldown 12 s
+    h.select('watcher_step');          // cooldown 14 s
     h.advance(5000);
-    h.select('shadow_pass');
+    h.select('watcher_step');
     expect(h.agent.getSnapshot().log.at(-1)?.outcome).toBe('rejected');
-    h.advance(7100);
-    h.select('shadow_pass');
-    expect(h.agent.getSnapshot().current?.eventId).toBe('shadow_pass');
+    h.advance(9100);
+    h.select('watcher_step');
+    expect(h.agent.getSnapshot().current?.eventId).toBe('watcher_step');
   });
   it('ignores selections outside a run', () => {
     const h = setup();
-    h.select('the_crawl');
+    h.select('the_approach');
     expect(h.names()).not.toContain('HORROR_EVENT_STARTED');
   });
   it('tracking loss cancels the event, stops its sound, silences the room, and blocks new events', () => {
@@ -253,12 +305,12 @@ describe('Horror Agent: safety rules', () => {
     expect(h.events.find((e) => e.name === 'HORROR_EVENT_COMPLETED')?.payload).toEqual({ eventId: 'whisper', cancelled: true });
     expect(h.audio.stopped).toContain('whisper');
     expect(h.audio.lastAmbient).toBe(0);
-    h.select('wind');
+    h.select('footsteps');
     expect(h.agent.getSnapshot().current).toBeNull();
     h.bus.emit('FACE_DETECTED', { confidence: 1 });
     expect(h.audio.lastAmbient).toBeGreaterThan(0);
-    h.select('wind');
-    expect(h.agent.getSnapshot().current?.eventId).toBe('wind');
+    h.select('footsteps');
+    expect(h.agent.getSnapshot().current?.eventId).toBe('footsteps');
   });
   it('a blink plays the elimination sound and leaves nothing running', () => {
     const h = setup();
@@ -284,40 +336,40 @@ describe('Horror Agent: safety rules', () => {
   it('the flash limit is global across events', () => {
     const h = setup({ maxFlashes: 1 });
     h.startRun();
-    h.select('face_flash'); h.advance(500);   // flash at 400 ms
+    h.select('crawler_rush'); h.advance(1500);   // flash at 1450 ms
     h.bus.emit('PHASE_CHANGED', { from: 'ACTIVE', to: 'ELIMINATED' });
     h.startRun();
-    h.select('flicker'); h.advance(700);      // flash at 600 ms of this event, 800 ms after the last one
+    h.select('flicker'); h.advance(700);         // flash at 600 ms of this event, 650 ms after the last one
     expect(h.agent.getSnapshot().flashes.softened).toBe(1);
   });
-  it('reduced effects: the crawl has no flashes, no impact and a quieter scream; the leap is soft', () => {
+  it('reduced effects: the crawler has no flashes, no impact and a quieter screech; it plays soft', () => {
     const full = setup();
-    full.startRun(); full.select('the_crawl'); full.advance(2600);
+    full.startRun(); full.select('crawler_rush'); full.advance(1500);
     const soft = setup({ reduced: true });
-    soft.startRun(); soft.select('the_crawl'); soft.advance(2600);
+    soft.startRun(); soft.select('crawler_rush'); soft.advance(1500);
     expect(soft.agent.getSnapshot().flashes.shown).toBe(0);
     expect(soft.audio.played.map((p) => p.sound)).not.toContain('impact');
-    const scream = (x: typeof full) => x.audio.played.find((p) => p.sound === 'scream')!.gain;
-    expect(scream(soft)).toBeLessThan(scream(full));
-    expect(soft.agent.getSnapshot().visuals.find((v) => v.effect === 'leap')?.variant).toBe('soft');
+    const screech = (x: typeof full) => x.audio.played.find((p) => p.sound === 'screech')!.gain;
+    expect(screech(soft)).toBeLessThan(screech(full));
+    expect(soft.agent.getSnapshot().visuals.find((v) => v.effect === 'crawler')?.variant).toBe('soft');
   });
 });
 
 describe('Horror Agent: operator preview', () => {
   it('plays an event outside a run without telling the bus, then restores the scene', () => {
     const h = setup();
-    expect(h.agent.preview('gate_creak')).toBe(true);
+    expect(h.agent.preview('watcher_appears')).toBe(true);
     h.advance(300);
-    expect(h.agent.getSnapshot().scene.gate).toBe('ajar');
-    h.advance(4000 + 2600);
+    expect(h.agent.getSnapshot().scene.watcher).toBe(1);
+    h.advance(3500 + 2600);
     expect(h.names().filter((n) => n.startsWith('HORROR') || n === 'SCENE_CHANGED')).toEqual([]);
     expect(h.agent.getSnapshot().log.at(-1)?.outcome).toBe('preview');
-    expect(h.agent.getSnapshot().scene.gate).toBe('closed');
+    expect(h.agent.getSnapshot().scene.watcher).toBe(0);
   });
   it('is refused during a run', () => {
     const h = setup();
     h.startRun();
-    expect(h.agent.preview('eyes')).toBe(false);
+    expect(h.agent.preview('whisper')).toBe(false);
   });
 });
 

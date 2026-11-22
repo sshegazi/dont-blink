@@ -49,7 +49,7 @@ export interface Settings {
     stallMs: number;
   };
   climax: {
-    /** The climax (the crawl) needs tracking to have been stable this long. */
+    /** The climax (the approach) needs tracking to have been stable this long. */
     stableTrackingMs: number;
     /** Director penalty on the climax for a participant who had it on their previous attempt. */
     repeatPenalty: number;

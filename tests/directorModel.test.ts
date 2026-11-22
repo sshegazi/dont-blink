@@ -11,19 +11,19 @@ const play = (m: DirectorModel, s: DState, move: string, resp = 'DISTRACT') => m
 
 describe('Director model: legal actions', () => {
   it('the root offers exactly what the Knowledge Base says is available, plus WAIT', () => {
-    const m = new DirectorModel(input({ availableNow: new Set(['shadow_pass', 'whisper']) }));
-    expect(m.actions(m.initial()).sort()).toEqual(['shadow_pass', 'wait'.toUpperCase(), 'whisper'].sort());
+    const m = new DirectorModel(input({ availableNow: new Set(['footsteps', 'whisper']) }));
+    expect(m.actions(m.initial()).sort()).toEqual(['footsteps', 'wait'.toUpperCase(), 'whisper'].sort());
   });
   it('a played event is cooling down in later rounds, and returns after exactly its cooldown', () => {
-    // shadow_pass: 12 s cooldown, 4 s rounds. Played at t=0, so it is back at t=12 s (round 3), not before.
+    // whisper: 16 s cooldown, 4 s rounds. Played at t=0, so it is back at t=16 s (round 4), not before.
     const m = new DirectorModel(input(), { ...DEFAULT_PARAMS, depthRounds: 6 });
-    let s = play(m, m.initial(), 'shadow_pass');
+    let s = play(m, m.initial(), 'whisper');
     const seen: boolean[] = [];
-    for (let round = 1; round <= 3; round++) { seen.push(m.actions(s).includes('shadow_pass')); s = play(m, s, WAIT); }
-    expect(seen).toEqual([false, false, true]);
+    for (let round = 1; round <= 4; round++) { seen.push(m.actions(s).includes('whisper')); s = play(m, s, WAIT); }
+    expect(seen).toEqual([false, false, false, true]);
   });
   it('cooldowns that already started are honoured from executedAgoMs', () => {
-    const m = new DirectorModel(input({ executedAgoMs: { distorted_voice: 15_000 } })); // 20 s cooldown, 5 s left
+    const m = new DirectorModel(input({ executedAgoMs: { distorted_voice: 15_000 } })); // 22 s cooldown, 7 s left
     const s0 = m.initial();
     expect(s0.cooldown[EVENT_FRAMES.findIndex((f) => f.id === 'distorted_voice')]).toBe(2);
   });
@@ -31,27 +31,28 @@ describe('Director model: legal actions', () => {
     const m = new DirectorModel(input({ threatRank: 0, availableNow: new Set(allFor(0)) }));
     const s = play(m, m.initial(), WAIT);
     const ids = m.actions(s);
-    expect(ids).not.toContain('the_crawl');
-    expect(ids).not.toContain('face_flash');
-    expect(ids).toContain('shadow_pass');
+    expect(ids).not.toContain('the_approach');
+    expect(ids).not.toContain('crawler_rush');
+    expect(ids).not.toContain('face_reveal');
+    expect(ids).toContain('footsteps');
   });
   it('MIN always has the three coping responses', () => {
     const m = new DirectorModel(input());
-    expect(m.actions(m.result(m.initial(), 'shadow_pass'))).toEqual(['FOCUS', 'BRACE', 'DISTRACT']);
+    expect(m.actions(m.result(m.initial(), 'footsteps'))).toEqual(['FOCUS', 'BRACE', 'DISTRACT']);
   });
 });
 
 describe('Director model: scoring', () => {
   it('overload is penalised: close contact on an already strained player scores worse than waiting', () => {
     const m = new DirectorModel(input({ strain: 0.8, sensitivity: 1.25, threatRank: 3 }));
-    const scare = m.stage(m.result(m.initial(), 'the_crawl'), null);
+    const scare = m.stage(m.result(m.initial(), 'the_approach'), null);
     const wait = m.stage(m.result(m.initial(), WAIT), null);
     expect(scare.overload).toBeLessThan(0);
     expect(wait.overload).toBe(0);
   });
   it('repeating a recent event is penalised, a new category is rewarded', () => {
-    const m = new DirectorModel(input({ recent: ['shadow_pass'], lastCategory: 'hybrid' }));
-    const again = m.stage(m.result(m.initial(), 'shadow_pass'), 'FOCUS');
+    const m = new DirectorModel(input({ recent: ['unfold'], lastCategory: 'hybrid' }));
+    const again = m.stage(m.result(m.initial(), 'unfold'), 'FOCUS');
     const other = m.stage(m.result(m.initial(), 'darken'), 'FOCUS');
     expect(again.repetition).toBeLessThan(0);
     expect(other.repetition).toBe(0);
@@ -59,8 +60,8 @@ describe('Director model: scoring', () => {
   });
   it('coping responses dampen what they are good against', () => {
     const m = new DirectorModel(input({ strain: 0.2 }));
-    const brace = m.stage(m.result(m.initial(), 'the_crawl'), 'BRACE').strain;
-    const distract = m.stage(m.result(m.initial(), 'the_crawl'), 'DISTRACT').strain;
+    const brace = m.stage(m.result(m.initial(), 'the_approach'), 'BRACE').strain;
+    const distract = m.stage(m.result(m.initial(), 'the_approach'), 'DISTRACT').strain;
     expect(brace).toBeLessThan(distract);
     const whisperDistract = m.stage(m.result(m.initial(), 'whisper'), 'DISTRACT').strain;
     const whisperFocus = m.stage(m.result(m.initial(), 'whisper'), 'FOCUS').strain;
@@ -129,52 +130,75 @@ describe('Director planning (belief + threat in, action out)', () => {
   });
 });
 
-describe('Director model: the gate', () => {
-  it('the creak leaves the gate ajar: no second creak later in the same line of play', () => {
+describe('Director model: the corridor and the Watcher', () => {
+  it('the Watcher appears once: no second appearance later in the same line of play, but it can step closer', () => {
     const m = new DirectorModel(input(), { ...DEFAULT_PARAMS, depthRounds: 6 });
-    let s = play(m, m.initial(), 'gate_creak');
-    expect(s.gate).toBe('ajar');
-    for (let i = 0; i < 5; i++) { expect(m.actions(s)).not.toContain('gate_creak'); s = play(m, s, WAIT); }
+    let s = play(m, m.initial(), 'watcher_appears');
+    expect(s.watcher).toBe(1);
+    expect(m.actions(s)).not.toContain('watcher_appears');
+    s = play(m, s, WAIT);
+    expect(m.actions(s)).toContain('watcher_step');
   });
-  it('the crawl opens the gate and is spent: no gate events and no second crawl afterwards', () => {
+  it('steps stop at distance 3', () => {
+    const m = new DirectorModel(input({ watcher: 2 }), { ...DEFAULT_PARAMS, depthRounds: 6 });
+    const s = play(m, m.initial(), 'watcher_step');
+    expect(s.watcher).toBe(3);
+    let t = s;
+    for (let i = 0; i < 4; i++) { expect(m.actions(t)).not.toContain('watcher_step'); t = play(m, t, WAIT); }
+  });
+  it('the approach is spent and the corridor is empty afterwards', () => {
+    const m = new DirectorModel(input({ watcher: 2 }), { ...DEFAULT_PARAMS, depthRounds: 6 });
+    let s = play(m, m.initial(), 'the_approach');
+    expect(s).toMatchObject({ watcher: 0, climaxSpent: true });
+    for (let i = 0; i < 5; i++) { expect(m.actions(s)).not.toContain('the_approach'); s = play(m, s, WAIT); }
+  });
+  it('respects what the Knowledge Base says about the Watcher and the climax', () => {
+    const m = new DirectorModel(input({ watcher: 3, climaxSpent: true }));
+    const acts = m.actions(play(m, m.initial(), WAIT));
+    expect(acts.filter((a) => a.startsWith('watcher') || a === 'the_approach')).toEqual([]);
+  });
+  it('the corridor settles after the approach: only WAIT until the settle time has passed', () => {
     const m = new DirectorModel(input(), { ...DEFAULT_PARAMS, depthRounds: 6 });
-    let s = play(m, m.initial(), 'the_crawl');
-    expect(s).toMatchObject({ gate: 'open', climaxSpent: true });
-    for (let i = 0; i < 5; i++) {
-      const acts = m.actions(s);
-      expect(acts).not.toContain('the_crawl');
-      expect(acts).not.toContain('gate_rattle');
-      s = play(m, s, WAIT);
-    }
-  });
-  it('respects what the Knowledge Base says about the gate and the climax', () => {
-    const open = new DirectorModel(input({ gate: 'open', climaxSpent: true }));
-    const acts = open.actions(play(open, open.initial(), WAIT));
-    expect(acts.filter((a) => a.startsWith('gate') || a === 'the_crawl')).toEqual([]);
-  });
-  it('the room settles after the crawl: only WAIT until the settle time has passed', () => {
-    const m = new DirectorModel(input(), { ...DEFAULT_PARAMS, depthRounds: 6 });
-    const s = play(m, m.initial(), 'the_crawl'); // 5.5 s + 4 s settle -> 2 more rounds of quiet
+    const s = play(m, m.initial(), 'the_approach'); // 5.5 s + 2.5 s settle -> 1 more round of quiet
     expect(m.actions(s)).toEqual([WAIT]);
-    expect(m.actions(play(m, s, WAIT))).toEqual([WAIT]);
-    expect(m.actions(play(m, play(m, s, WAIT), WAIT)).length).toBeGreaterThan(1);
+    expect(m.actions(play(m, s, WAIT)).length).toBeGreaterThan(1);
   });
-  it('an open gate keeps the pressure up while the Director waits (presence)', () => {
-    const closed = new DirectorModel(input({ strain: 0.4, gate: 'closed' }));
-    const open = new DirectorModel(input({ strain: 0.4, gate: 'open' }));
-    const c = closed.stage(closed.result(closed.initial(), WAIT), null).strain;
-    const o = open.stage(open.result(open.initial(), WAIT), null).strain;
-    expect(o).toBeGreaterThan(c);
+  it('a Watcher in the corridor keeps the pressure up while the Director waits, more when it is closer', () => {
+    const strainAt = (watcher: number) => {
+      const m = new DirectorModel(input({ strain: 0.4, watcher }));
+      return m.stage(m.result(m.initial(), WAIT), null).strain;
+    };
+    expect(strainAt(1)).toBeGreaterThan(strainAt(0));
+    expect(strainAt(3)).toBeGreaterThan(strainAt(1));
+  });
+  it('the approach needs the Watcher at least halfway, inside the search too', () => {
+    const m = new DirectorModel(input({ watcher: 1 }), { ...DEFAULT_PARAMS, depthRounds: 6 });
+    let s = play(m, m.initial(), WAIT);
+    expect(m.actions(s)).not.toContain('the_approach');
+    s = play(m, s, 'watcher_step');
+    s = play(m, s, WAIT);
+    expect(m.actions(s)).toContain('the_approach');
+  });
+  it('a scare leaves lasting dread, and the approach leaves more, even with the corridor empty', () => {
+    const strainAfterWaiting = (executedAgoMs: Record<string, number>, climaxSpent = false) => {
+      const m = new DirectorModel(input({ strain: 0.4, watcher: 0, executedAgoMs, climaxSpent }));
+      return m.stage(m.result(m.initial(), WAIT), null).strain;
+    };
+    const none = strainAfterWaiting({});
+    const scared = strainAfterWaiting({ crawler_rush: 20_000 });
+    const climaxed = strainAfterWaiting({}, true);
+    expect(scared).toBeGreaterThan(none);
+    expect(climaxed).toBeGreaterThan(scared);
   });
   it('waiting right after an event earns the quiet reward; waiting after waiting does not', () => {
-    const after = new DirectorModel(input({ recent: ['gate_rattle'] }));
+    const after = new DirectorModel(input({ recent: ['flicker'] }));
     const idle = new DirectorModel(input({ recent: [WAIT] }));
     expect(after.stage(after.result(after.initial(), WAIT), null).quiet).toBe(DEFAULT_PARAMS.rewards.quiet);
     expect(idle.stage(idle.result(idle.initial(), WAIT), null).quiet).toBe(0);
   });
-  it('a participant who had the crawl last attempt gets a penalty on it this run', () => {
+  it('a participant who had the approach last attempt gets a penalty on it this run', () => {
     const m = new DirectorModel(input({ climaxPenalty: 0.6 }));
-    expect(m.stage(m.result(m.initial(), 'the_crawl'), null).spent).toBe(-0.6);
-    expect(m.stage(m.result(m.initial(), 'eyes'), null).spent).toBe(0);
+    expect(m.stage(m.result(m.initial(), 'the_approach'), null).spent).toBe(-0.6);
+    expect(m.stage(m.result(m.initial(), 'unfold'), null).spent).toBe(0);
   });
 });

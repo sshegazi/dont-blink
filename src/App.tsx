@@ -18,7 +18,7 @@ import { MirrorHost } from './ui/operator/MirrorHost';
 import { mirror } from './ui/operator/mirror';
 import { useDemo, useTestingMode } from './ui/hooks/useAdmin';
 import { HorrorLayer } from './ui/components/HorrorLayer';
-import './ui/sceneAssets'; // start preloading the monster art and sounds at app start
+import './ui/sceneAssets'; // start preloading the head scan and sounds at app start
 
 type Route = 'player' | 'control' | 'admin';
 
