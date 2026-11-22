@@ -5,7 +5,7 @@ The player stares at a rusted iron gate in a ruined neon city while an adaptive 
 
 Everything runs locally on one laptop: no cloud backend, no external AI API, and no webcam frames are ever stored.
 
-> **Status:** Phase 8.6 (the gate: scarier monsters, sounds and climax in the original look) delivered, 224 tests passing. Phases 0–8 done. See [Roadmap](#roadmap).
+> **Status:** Phase 10 (demo mode with a simulated participant) delivered, 346 tests passing. Phases 0–10 done; the final documents remain. Real-camera, exhibition-display and speaker checks are still to be done on the exhibition laptop. See [Roadmap](#roadmap).
 
 ## AI course topics implemented
 
@@ -21,7 +21,7 @@ Everything runs locally on one laptop: no cloud backend, no external AI API, and
 | Planning | `src/ai/search/plan.ts` |
 | Agent design (PEAS), deciding vs acting | `src/agents/horror/` (executes what the Director selects; owns the persistent room state) |
 
-Design write-ups: [`docs/knowledge-base.md`](docs/knowledge-base.md), [`docs/search-and-planning.md`](docs/search-and-planning.md), [`docs/horror-agent.md`](docs/horror-agent.md), [`docs/orchestrator.md`](docs/orchestrator.md), [`docs/performance-agent.md`](docs/performance-agent.md) and [`docs/horror-design.md`](docs/horror-design.md).
+Design write-ups: [`docs/knowledge-base.md`](docs/knowledge-base.md), [`docs/search-and-planning.md`](docs/search-and-planning.md), [`docs/horror-agent.md`](docs/horror-agent.md), [`docs/orchestrator.md`](docs/orchestrator.md), [`docs/performance-agent.md`](docs/performance-agent.md), [`docs/horror-design.md`](docs/horror-design.md), [`docs/admin-mode.md`](docs/admin-mode.md) and [`docs/demo-mode.md`](docs/demo-mode.md).
 
 ## Architecture
 
@@ -63,13 +63,17 @@ npm run build
 
 Allow camera access in the browser when prompted. Best on a 16:9 landscape display.
 
+**No webcam or no volunteer?** Open Admin Mode (`#/admin`, factory PIN 1234) and start a simulated participant under *Demo mode*. It plays a whole run through the real blink detector and is never saved to the leaderboard. See [`docs/demo-mode.md`](docs/demo-mode.md).
+
 ## Project layout
 
 ```
 src/
   core/          events, event bus, clock, state machine, config, game store
   orchestrator/  central coordinator and blink fast path
-  agents/        vision, knowledge, director, horror
+  agents/        vision (camera or simulated participant), knowledge, director, horror, performance
+  admin/         Admin Mode logic: PIN gate, settings, export/import, search
+  demo/          demo mode controller
   ai/            kb (facts/rules/inference), search (minimax, model, plan), belief (HMM)
   ui/            screens, control-center panels, components, hooks
   styles/        neon-sign / ruined-city look
@@ -94,7 +98,8 @@ scripts/         MediaPipe setup
 | 8.5 | Glass encounter (photoreal room) | ↩️ Tried and replaced; engine improvements kept |
 | 8.6 | The gate: scarier monsters, louder screams, darkness, flashes, the crawl (original look) | 🟡 Delivered, awaiting playtest |
 | 9 | Admin Mode (PIN, results search/export/import/delete, settings, testing mode, operator cancel) and the second-screen console | ✅ Done (see `docs/admin-mode.md`) |
-| 10 | Demo/simulation mode, restyle of the other screens, final docs, testing report, exhibition guides | ⏳ |
+| 10 | Demo mode: a simulated participant plays a whole run without a webcam (see `docs/demo-mode.md`) | ✅ Done |
+| 11 | Final docs: architecture diagram, testing report, known limitations, exhibition and troubleshooting guides | ⏳ |
 
 ## Privacy and safety
 

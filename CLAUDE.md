@@ -17,6 +17,7 @@ Four agents (Vision, Game Director, Horror, Performance) coordinated by an Orche
 - `src/core/`: events, eventBus, clock (monotonic), stateMachine, config
 - `src/agents/<agent>/`: one folder per agent
 - `src/admin/`: Admin Mode logic with no UI (PIN gate, settings spec and store, export/import, results search)
+- `src/demo/`: demo mode controller (plays whole runs with a simulated participant; not an agent, never emits game events)
 - `src/ui/`: screens, controlCenter, admin, operator (second-screen window), components
 - `tests/`: Vitest (jsdom + fake-indexeddb)
 

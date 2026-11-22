@@ -49,3 +49,11 @@
 .operator-tabs button { background: transparent; color: var(--dim); border: 0; border-bottom: 2px solid transparent; padding: 0.7rem 1.2rem; font: 500 0.9rem var(--font-mono); cursor: pointer; }
 .operator-tabs button.active { color: var(--acid); border-bottom-color: var(--acid); }
 .operator .cc { padding-top: 1.2rem; }
+
+/* Demo mode (simulated participant) */
+.test-badge-demo { background: var(--acid); color: #061000; }
+.demo-grid { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); gap: 0.6rem; margin: 0.6rem 0; }
+.demo-grid select, .demo-grid input { width: 100%; box-sizing: border-box; }
+.demo-grid label { display: grid; gap: 0.25rem; font: 500 0.8rem var(--font-mono); color: var(--dim); }
+.demo-grid select, .demo-grid input[type="number"] { background: #050806; color: var(--bone, #d9e4d0); border: 1px solid var(--moss); padding: 0.45rem 0.5rem; font: inherit; }
+.demo-status { margin: 0.6rem 0 0.2rem; }

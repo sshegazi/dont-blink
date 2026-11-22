@@ -16,7 +16,7 @@ import { ControlCenterView } from './ui/controlCenter/ControlCenter';
 import { AdminView } from './ui/admin/AdminView';
 import { MirrorHost } from './ui/operator/MirrorHost';
 import { mirror } from './ui/operator/mirror';
-import { useTestingMode } from './ui/hooks/useAdmin';
+import { useDemo, useTestingMode } from './ui/hooks/useAdmin';
 import { HorrorLayer } from './ui/components/HorrorLayer';
 import './ui/sceneAssets'; // start preloading the monster art and sounds at app start
 
@@ -60,9 +60,12 @@ function DevNav({ phase }: { phase: GamePhase }) {
   );
 }
 
-/** Always visible while testing mode is on, so a forgotten switch cannot silently drop a day of results. */
+/** Always visible while testing mode or demo mode is on, so a forgotten switch cannot silently drop a day of results. */
 function TestBadge() {
-  return useTestingMode() ? <div className="test-badge" role="status">TEST MODE: results are not saved</div> : null;
+  const testing = useTestingMode();
+  const { active } = useDemo();
+  if (active) return <div className="test-badge test-badge-demo" role="status">SIMULATED PARTICIPANT: demo, results are not saved</div>;
+  return testing ? <div className="test-badge" role="status">TEST MODE: results are not saved</div> : null;
 }
 
 export function App() {

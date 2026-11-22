@@ -14,7 +14,7 @@ The factory PIN is **1234**. Admin Mode shows a red warning until it is changed.
 
 ## What Admin Mode does
 
-**Run control.** Shows what the game is doing. *Testing mode* plays runs normally but does not save them, rank them or show them on the leaderboard; the result screen says "Test run: this result was not saved" and an orange "TEST MODE" badge shows on every screen. Testing mode is never remembered: reloading the page turns it off, so a forgotten switch cannot drop a day of results for long. A cancel button ends the run in progress with no score (it asks first). On the sign-up, calibration, countdown and result screens it returns to the start screen with a clean slate.
+**Run control.** Shows what the game is doing. *Testing mode* plays runs normally but does not save them, rank them or show them on the leaderboard; the result screen says "Test run: this result was not saved" and an orange "TEST MODE" badge shows on every screen. Testing mode is never remembered: reloading the page turns it off, so a forgotten switch cannot drop a day of results for long. *Demo mode* (its own panel, see `docs/demo-mode.md`) plays a whole run with a simulated participant, also never saved. A cancel button ends the run in progress with no score (it asks first); if a demo is running, cancelling also stops the demo. On the sign-up, calibration, countdown and result screens it returns to the start screen with a clean slate.
 
 **Results.** A table of every stored attempt with search, sorting, export, import and deletion.
 - Search words are combined with AND. A word matches the name, the date (`2026-11-21`), or part of the session id. `>30` and `<10` keep attempts that lasted more than 30 s or less than 10 s.

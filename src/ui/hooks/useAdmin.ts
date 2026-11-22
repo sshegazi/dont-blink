@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react';
-import { pinGate, settings } from '../../runtime';
+import { demo, pinGate, settings } from '../../runtime';
 import { DEFAULT_SETTINGS } from '../../core/config';
 import type { PinGateSnapshot } from '../../admin/pinGate';
+import type { DemoStatus } from '../../demo/demoController';
 
 export function usePinGate(): PinGateSnapshot {
   return useSyncExternalStore(pinGate.subscribe, pinGate.getSnapshot);
@@ -15,4 +16,9 @@ export function useSettingsVersion(): number {
 export function useTestingMode(): boolean {
   useSettingsVersion();
   return DEFAULT_SETTINGS.admin.testingMode;
+}
+
+/** Demo mode (simulated participant): whether it is running, which profile, how many runs it has played. */
+export function useDemo(): DemoStatus {
+  return useSyncExternalStore(demo.subscribe, demo.getSnapshot);
 }
