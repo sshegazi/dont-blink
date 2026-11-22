@@ -28,7 +28,7 @@ The Director **proposes** (`HORROR_EVENT_PROPOSED`); it can no longer select dir
 |---|---|---|
 | 1 | NOT-RUNNING | no run in progress |
 | 2 | FROZEN | tracking is lost (whole game frozen) |
-| 3 | SETTLE-IN | the run started less than 3 s ago |
+| 3 | SETTLE-IN | the run started less than 2 s ago (the Admin setting *Quiet start*) |
 | 4 | RECOVERY | tracking came back less than 3 s ago (player repositioning) |
 | 5 | OPERATOR-HOLD | the operator ticked "Hold all scares" |
 
