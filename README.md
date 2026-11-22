@@ -109,4 +109,4 @@ scripts/         MediaPipe setup
 
 ## Course project
 
-Undergraduate AI course project. Conventions for contributors (and AI assistants) are in [`CLAUDE.md`](CLAUDE.md); running context is in [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md).
+Course project for CS3501 Introduction to Artificial Intelligence, Prince Sattam bin Abdulaziz University (individual project, Sarah Mohammed Osman). Conventions for contributors (and AI assistants) are in [`CLAUDE.md`](CLAUDE.md); running context is in [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md).
