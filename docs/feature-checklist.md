@@ -73,7 +73,7 @@ A row can carry two marks, for example ✅ and 🟡: the logic is tested, and th
 | The final approach, once per run | ✅ | `horrorAgent`: "the approach runs in order..." |
 | Effects freeze while tracking is lost | ✅ | `horrorAgent`, `orchestrator` |
 | Live 3D night-vision corridor feed with three creatures (the Watcher, the crawler, the Face) | 🖥️ 🟡 | Every scare checked as a frozen frame with software WebGL; one jsdom test for the no-WebGL fallback ("NO SIGNAL"). **Awaiting the author's playtest**; GPU speed unmeasured |
-| Sound: recorded sounds plus synthesized Web Audio | 🟡 | Sound cues are tested as scripts, not as audio; **not heard on the exhibition speakers** |
+| Sound: layered (bed, random ambience, psychological, creature, heartbeat by tension, final-moments layer, silences, stingers), 3D HRTF placement, 26 CC0 recordings + synthesis | 🟡 | Logic tested (`ambience`, `horrorAgent`); the mix is measured from offline renders of the real engine (`scripts/render-audio.py`: 0 clipped samples, stingers +15..+23 dB over the bed out of digital silence); **not heard on the exhibition speakers yet** (see `docs/audio-design.md`) |
 | Flash limiter: at most 3 luminance flashes per second, global across events | ✅ 🟡 | `horrorAgent`, `adminSettings`, `adminPlumbing` test the limiter and the scripts; **not measured on a display** |
 | "Reduce effects": softer versions with no flashes and no impact hits | ✅ | `horrorAgent` |
 | Volume ceiling and effect loudness | 🔶 | Volume is clamped to the ceiling (`gameStore` ✅). The *Effect loudness* multiplier is range-checked like every setting (`adminSettings`), but no test checks that it changes the sound level |
@@ -121,7 +121,7 @@ A row can carry two marks, for example ✅ and 🟡: the logic is tested, and th
 | Injected clock and seedable randomness | ✅ | Used throughout; every time-based test runs on a fake clock |
 | Hard rules checked on the source text | ✅ | `architecture` (19 tests, 17 mutation checks caught) |
 | Production build | ✅ | `npm run build`, exit 0; two chunks over 500 kB (warning only) |
-| Test suite | ✅ | 377 tests in 22 files, all passing |
+| Test suite | ✅ | 387 tests in 23 files, all passing (after the audio overhaul) |
 | Headless-browser scripts kept in the repository | ❌ | They were run from a scratch folder and are not committed |
 
 ## 9. Not code, and not done yet
