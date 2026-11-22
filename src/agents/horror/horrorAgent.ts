@@ -6,7 +6,9 @@ import { EVENT_FRAMES } from '../../ai/kb/eventFrames';
 import { HORROR_SCRIPTS, ELIMINATION_SOUND, type Cue, type VisualEffect, type WatcherDistance } from './horrorLibrary';
 import { FlashLimiter } from './flashLimiter';
 import { realScheduler, type Scheduler } from './scheduler';
-import type { AudioOutput } from './audio';
+import type { AudioOutput, Where } from './audio';
+import { AmbienceDirector, type AmbientPlay } from './ambienceDirector';
+import { placeOf } from './space';
 
 /** One visual cue on screen right now. The UI (HorrorLayer) draws these. */
 export interface ActiveVisual {
@@ -46,6 +48,10 @@ export interface HorrorSnapshot {
   log: HorrorLogEntry[];
   flashes: { shown: number; softened: number };
   ambient: number;
+  /** 0..1: drives the heartbeat and the tension layers. */
+  tension: number;
+  /** The last incidental sounds from the ambience layer. */
+  ambience: readonly AmbientPlay[];
 }
 
 export interface HorrorDeps {
@@ -57,7 +63,15 @@ export interface HorrorDeps {
   /** Live player options (the reduce-effects checkbox). */
   effects?: () => { reduced: boolean };
   settings?: Settings['horror'];
+  /** Randomness for the incidental ambience (seedable in tests). */
+  random?: () => number;
+  /** The incidental ambience layer (default on; tests of single events switch it off). */
+  ambience?: boolean;
 }
+
+const RANK: Record<ThreatLevel, 0 | 1 | 2 | 3> = { CALM: 0, UNEASY: 1, DANGER: 2, CRITICAL: 3 };
+/** A near-blink makes the heart jump; the jump fades over about 6 s. */
+const SPIKE = 0.18;
 
 /** Background drone level per threat tier: the room gets louder as the run goes on. */
 const AMBIENT_BY_THREAT: Record<ThreatLevel, number> = { CALM: 0.85, UNEASY: 0.95, DANGER: 1.05, CRITICAL: 1.15 };
@@ -106,6 +120,9 @@ export class HorrorAgent {
   private settings: Settings['horror'];
   private listeners = new Set<() => void>();
   private snap!: HorrorSnapshot;
+  private ambience: AmbienceDirector;
+  private spike = 0;
+  private tensionTick: (() => void) | null = null;
 
   constructor(private bus: EventBus, private deps: HorrorDeps) {
     this.scheduler = deps.scheduler ?? realScheduler;
@@ -113,6 +130,13 @@ export class HorrorAgent {
     this.effects = deps.effects ?? (() => ({ reduced: false }));
     this.settings = deps.settings ?? DEFAULT_SETTINGS.horror;
     this.limiter = new FlashLimiter(this.settings.maxFlashesPerSecond);
+    this.ambience = new AmbienceDirector({
+      scheduler: this.scheduler,
+      random: deps.random ?? Math.random,
+      survivalMs: deps.survivalMs,
+      state: () => ({ active: this.active, paused: this.paused, busy: this.current !== null, threatRank: RANK[this.threat], watcher: this.scene.watcher }),
+      play: (sound, gain, ms, where) => this.deps.audio.play(sound, gain * this.settings.intensityScale, ms, where),
+    });
 
     bus.on('PHASE_CHANGED', ({ from, to }) => {
       if (to === 'ACTIVE') this.begin();
@@ -122,6 +146,7 @@ export class HorrorAgent {
     bus.on('TRACKING_LOST', () => {
       if (!this.active || this.paused) return;
       this.paused = true;
+      this.ambience.hush();
       this.finish('cancelled', 'tracking lost: effects frozen');
       this.applyAmbient();
       this.publish();
@@ -159,12 +184,21 @@ export class HorrorAgent {
     this.lastCreep = -Infinity;
     this.log = [];
     this.flashes = { shown: 0, softened: 0 };
+    this.spike = 0;
+    if (this.deps.ambience !== false) this.ambience.start();
+    this.tensionTick?.();
+    const tick = () => { this.spike *= 0.82; this.applyAmbient(); this.publish(); this.tensionTick = this.scheduler.after(1000, tick); };
+    this.tensionTick = this.scheduler.after(1000, tick);
     this.applyAmbient();
     this.publish();
   }
 
   private end(eliminated: boolean): void {
     this.finish('cancelled', 'run ended');
+    this.ambience.stop();
+    this.tensionTick?.();
+    this.tensionTick = null;
+    this.spike = 0;
     this.active = false;
     this.paused = false;
     this.setScene(EMPTY_SCENE, true);
@@ -198,6 +232,7 @@ export class HorrorAgent {
     const cues = this.effects().reduced && script.reduced ? script.reduced : script.cues;
     this.current = { eventId, name, durationMs: frame.durationMs, preview, startedAt: now };
     if (!preview) this.bus.emit('HORROR_EVENT_STARTED', { eventId, durationMs: frame.durationMs });
+    this.ambience.hush(); // incidental sounds never talk over an encounter
     this.cancels.push(this.scheduler.after(frame.durationMs, () => this.finish(preview ? 'preview' : 'played', '')));
     // Cues at 0 ms run now, in the same instant the event starts; later cues are scheduled.
     for (const cue of cues) {
@@ -227,7 +262,12 @@ export class HorrorAgent {
       }));
     } else if (cue.kind === 'audio') {
       // Reduced effects are handled by the event's gentler script (see play()).
-      this.stops.push(this.deps.audio.play(cue.sound, cue.gain * this.settings.intensityScale, cue.durationMs));
+      const where: Where | undefined = cue.pos
+        ? { from: placeOf(cue.pos, this.scene.watcher), to: cue.to ? placeOf(cue.to, this.scene.watcher) : undefined }
+        : undefined;
+      this.stops.push(this.deps.audio.play(cue.sound, cue.gain * this.settings.intensityScale, cue.durationMs, where));
+    } else if (cue.kind === 'silence') {
+      this.deps.audio.silence(cue.durationMs);
     } else if (cue.kind === 'scene') {
       const next = { ...this.scene };
       if (cue.watcher === 'closer') {
@@ -247,6 +287,7 @@ export class HorrorAgent {
     const same = next.watcher === this.scene.watcher && next.dark === this.scene.dark;
     this.scene = next;
     if (!same && announce) this.bus.emit('SCENE_CHANGED', { ...next });
+    if (!same) this.deps.audio.setTension(this.tension());
   }
 
   /** A near-blink while the Watcher is in the corridor: it is one step closer (never during an event). */
@@ -262,6 +303,8 @@ export class HorrorAgent {
     this.visuals = [...this.visuals, g];
     this.cancels.push(this.scheduler.after(300, () => { this.visuals = this.visuals.filter((x) => x.key !== g.key); this.publish(); }));
     this.stops.push(this.deps.audio.play('static', 0.25 * this.settings.intensityScale, 250));
+    this.spike = Math.min(0.3, this.spike + SPIKE); // the heart jumps
+    this.applyAmbient();
     this.record('near_blink', 'It moved while your eyes were closing', 'played', `watcher ${w} -> ${w + 1}`);
     this.publish();
   }
@@ -299,8 +342,20 @@ export class HorrorAgent {
     return this.active ? AMBIENT_BY_THREAT[this.threat] : 0;
   }
 
+  /**
+   * How dangerous it is right now, 0..1: the threat tier, how close the Watcher stands, the dark,
+   * a jump after a near-blink, and a lift during the climax. Heard as the heartbeat and the layers.
+   */
+  private tension(): number {
+    if (!this.active || this.paused) return 0;
+    const climax = this.current && EVENT_FRAMES.find((f) => f.id === this.current!.eventId)?.family === 'climax' ? 0.2 : 0;
+    const k = 0.15 + 0.2 * RANK[this.threat] + 0.05 * this.scene.watcher + 0.08 * this.scene.dark + this.spike + climax;
+    return Math.round(Math.min(1, k) * 100) / 100;
+  }
+
   private applyAmbient(): void {
     this.deps.audio.setAmbient(this.ambientLevel());
+    this.deps.audio.setTension(this.tension());
   }
 
   private record(eventId: string, name: string, outcome: HorrorOutcome, detail: string): void {
@@ -319,6 +374,8 @@ export class HorrorAgent {
       log: this.log,
       flashes: { ...this.flashes },
       ambient: this.ambientLevel(),
+      tension: this.tension(),
+      ambience: this.ambience?.recent() ?? [],
     };
     this.listeners.forEach((l) => l());
   }

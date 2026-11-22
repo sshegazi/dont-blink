@@ -67,7 +67,7 @@ export class HorrorEngine {
       vertexShader: POST_VERTEX, fragmentShader: POST_FRAGMENT, depthTest: false, depthWrite: false,
       uniforms: {
         tDiffuse: { value: this.target.texture }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2(480, 270) },
-        uGain: { value: 1.4 }, uNoise: { value: 0.08 }, uGlitch: { value: 0 }, uBlack: { value: 0 }, uMono: { value: 0 },
+        uGain: { value: 1.4 }, uNoise: { value: 0.08 }, uGlitch: { value: 0 }, uBlack: { value: 0 }, uMono: { value: 0 }, uScare: { value: 0 }, uScareT: { value: 0 },
       },
     });
     this.postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.post));
@@ -252,6 +252,7 @@ export class HorrorEngine {
     const blackout = this.active('blackout');
     const glitch = this.active('glitch');
     const jolt = this.active('jolt');
+    const scare = this.active('scare');
 
     // ---- light ---------------------------------------------------------------
     let light = paused ? 0.9 : 1 - scene.dark * 0.85;
@@ -388,7 +389,7 @@ export class HorrorEngine {
     if (lowlight) {
       const full = lowlight.v.variant === 'full';
       const scream = lowlight.t >= 3900;
-      const dist = scream && full ? Math.max(0.42, 0.95 - (lowlight.t - 3900) / 200) : full ? 0.95 : 1.4;
+      const dist = scream && full ? Math.max(0.32, 0.95 - (lowlight.t - 3900) / 180) : full ? 0.95 : 1.4;
       const p = this.cam1.position.clone().add(forward.clone().multiplyScalar(dist));
       faceObj.position.set(p.x, p.y - 0.03, p.z);
       faceObj.lookAt(this.cam1.position);
@@ -414,6 +415,9 @@ export class HorrorEngine {
     const tear = glitch ? 1 : blackout && blackout.t < 90 ? 0.8 : cam2 && (cam2.t < 250 || cam2.t > cam2.v.durationMs - 300) ? 1 : (!this.locked && Math.sin(time * 0.37) > 0.995 ? 0.25 : 0);
     u.uGlitch!.value = tear;
     u.uBlack!.value = blackout && blackout.t > 60 ? 1 : 0;
+    const scaring = !paused && scare && scare.v.variant === 'full';
+    u.uScare!.value = scaring ? Math.min(1, scare.t / 40) : 0;
+    u.uScareT!.value = scaring ? scare.t / 1000 : 0;
 
     // ---- HUD and full-screen takeover -------------------------------------------
     const takeover = !paused && (

@@ -1,0 +1,158 @@
+{
+ "thunder": {
+  "role": "env",
+  "seconds": 13.0,
+  "lufs": -22.6,
+  "peak_db": -1.5
+ },
+ "thunder_far": {
+  "role": "env",
+  "seconds": 15.65,
+  "lufs": -22.0,
+  "peak_db": -5.4
+ },
+ "door_slam": {
+  "role": "env",
+  "seconds": 1.9,
+  "lufs": -18.0,
+  "peak_db": -2.8
+ },
+ "door_far": {
+  "role": "env",
+  "seconds": 4.8,
+  "lufs": -21.0,
+  "peak_db": -3.8
+ },
+ "door_smash": {
+  "role": "env",
+  "seconds": 2.63,
+  "lufs": -24.1,
+  "peak_db": -1.5
+ },
+ "metal_far": {
+  "role": "env",
+  "seconds": 3.96,
+  "lufs": -21.0,
+  "peak_db": -4.7
+ },
+ "metal_bang": {
+  "role": "env",
+  "seconds": 2.38,
+  "lufs": -18.8,
+  "peak_db": -1.5
+ },
+ "pipe_groan": {
+  "role": "env",
+  "seconds": 19.98,
+  "lufs": -24.0,
+  "peak_db": -7.1
+ },
+ "door_creak": {
+  "role": "env",
+  "seconds": 1.2,
+  "lufs": -22.0,
+  "peak_db": -1.5
+ },
+ "breath_wet": {
+  "role": "creature",
+  "seconds": 5.08,
+  "lufs": -22.0,
+  "peak_db": -2.1
+ },
+ "breath_close": {
+  "role": "creature",
+  "seconds": 8.08,
+  "lufs": -24.0,
+  "peak_db": -4.0
+ },
+ "inhale": {
+  "role": "creature",
+  "seconds": 1.07,
+  "lufs": -20.0,
+  "peak_db": -6.0
+ },
+ "growl_deep": {
+  "role": "creature",
+  "seconds": 4.72,
+  "lufs": -19.0,
+  "peak_db": -8.3
+ },
+ "growl_beast": {
+  "role": "creature",
+  "seconds": 3.87,
+  "lufs": -20.0,
+  "peak_db": -5.9
+ },
+ "bone_snap": {
+  "role": "creature",
+  "seconds": 0.76,
+  "lufs": -28.1,
+  "peak_db": -1.5
+ },
+ "bone_crunch": {
+  "role": "creature",
+  "seconds": 1.1,
+  "lufs": -26.7,
+  "peak_db": -1.5
+ },
+ "whisper_ghost": {
+  "role": "creature",
+  "seconds": 12.0,
+  "lufs": -24.0,
+  "peak_db": -3.9
+ },
+ "whisper_echo": {
+  "role": "creature",
+  "seconds": 7.9,
+  "lufs": -24.0,
+  "peak_db": -5.3
+ },
+ "whisper_rev": {
+  "role": "psych",
+  "seconds": 7.9,
+  "lufs": -24.0,
+  "peak_db": -5.6
+ },
+ "laugh_far": {
+  "role": "psych",
+  "seconds": 6.11,
+  "lufs": -25.0,
+  "peak_db": -9.5
+ },
+ "radio": {
+  "role": "psych",
+  "seconds": 6.0,
+  "lufs": -26.0,
+  "peak_db": -18.0
+ },
+ "sting_crawler": {
+  "role": "sting",
+  "seconds": 2.6,
+  "lufs": -12.9,
+  "peak_db": -1.5
+ },
+ "sting_face": {
+  "role": "sting",
+  "seconds": 3.6,
+  "lufs": -12.0,
+  "peak_db": -3.0
+ },
+ "sting_approach": {
+  "role": "sting",
+  "seconds": 4.03,
+  "lufs": -12.4,
+  "peak_db": -1.5
+ },
+ "sting_short": {
+  "role": "sting",
+  "seconds": 1.6,
+  "lufs": -14.0,
+  "peak_db": -2.6
+ },
+ "bass_hit": {
+  "role": "sting",
+  "seconds": 2.6,
+  "lufs": -18.3,
+  "peak_db": -1.5
+ }
+}

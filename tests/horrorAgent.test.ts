@@ -10,16 +10,21 @@ import { createAudio } from '../src/agents/horror/webAudioEngine';
 import { EVENT_FRAMES } from '../src/ai/kb/eventFrames';
 import type { BusRecord } from '../src/core/eventBus';
 import type { SoundId } from '../src/agents/horror/horrorLibrary';
+import type { Where } from '../src/agents/horror/audio';
 
 class RecordingAudio implements AudioOutput {
-  played: { sound: SoundId; gain: number; durationMs: number }[] = [];
+  played: { sound: SoundId; gain: number; durationMs: number; where?: Where }[] = [];
   stopped: SoundId[] = [];
   ambient: number[] = [];
-  play(sound: SoundId, gain: number, durationMs: number) {
-    this.played.push({ sound, gain, durationMs });
+  tension: number[] = [];
+  silences: number[] = [];
+  play(sound: SoundId, gain: number, durationMs: number, where?: Where) {
+    this.played.push({ sound, gain, durationMs, where });
     return () => { this.stopped.push(sound); };
   }
   setAmbient(level: number) { this.ambient.push(level); }
+  setTension(level: number) { this.tension.push(level); }
+  silence(ms: number) { this.silences.push(ms); }
   setMaster() {}
   unlock() {}
   status = 'ready' as const;
@@ -36,7 +41,7 @@ function setup(opts: { reduced?: boolean; maxFlashes?: number } = {}) {
   let reduced = opts.reduced ?? false;
   const agent = new HorrorAgent(bus, {
     survivalMs: () => survival, audio, scheduler: sched, clock,
-    effects: () => ({ reduced }),
+    effects: () => ({ reduced }), ambience: false,
     settings: { intensityScale: 1, maxFlashesPerSecond: opts.maxFlashes ?? 3 },
   });
   const events: BusRecord[] = [];
@@ -67,9 +72,29 @@ describe('Horror library (events are data)', () => {
       }
     }
   });
-  it('recorded samples are given their real length', () => {
-    for (const f of EVENT_FRAMES) for (const c of HORROR_SCRIPTS[f.id]!.cues) {
-      if (c.kind === 'audio' && isSample(c.sound)) expect(c.durationMs, `${f.id} ${c.sound}`).toBe(SAMPLE_MS[c.sound]);
+  it('recorded clips are never asked to play longer than they are (they may be cut short with a fade)', () => {
+    for (const f of EVENT_FRAMES) for (const c of [...HORROR_SCRIPTS[f.id]!.cues, ...(HORROR_SCRIPTS[f.id]!.reduced ?? [])]) {
+      if (c.kind === 'audio' && isSample(c.sound)) {
+        expect(c.durationMs, `${f.id} ${c.sound}`).toBeLessThanOrEqual(SAMPLE_MS[c.sound]);
+        expect(c.durationMs, `${f.id} ${c.sound}`).toBeGreaterThan(0);
+      }
+    }
+  });
+  it('every jumpscare: a faint whisper, then complete silence, then the stinger on the same frame as the visual', () => {
+    for (const id of ['crawler_rush', 'face_reveal', 'the_approach']) {
+      const cues = HORROR_SCRIPTS[id]!.cues;
+      const sting = cues.find((c) => c.kind === 'audio' && c.sound.startsWith('sting_'))!;
+      const quiet = cues.filter((c) => c.kind === 'silence' && c.atMs < sting.atMs);
+      expect(quiet.length, id).toBe(1);
+      expect(quiet[0]!.atMs + (quiet[0] as { durationMs: number }).durationMs, `${id}: the silence ends exactly as it hits`).toBe(sting.atMs);
+      const whisper = cues.find((c) => c.kind === 'audio' && c.sound === 'whisper' && c.atMs < quiet[0]!.atMs);
+      expect(whisper, `${id}: a whisper before the silence`).toBeDefined();
+      const scare = cues.find((c) => c.kind === 'visual' && c.effect === 'scare')!;
+      expect(scare.atMs, `${id}: picture and sound together`).toBe(sting.atMs);
+      expect(cues.some((c) => c.kind === 'visual' && c.flash && c.atMs === sting.atMs), id).toBe(true);
+      // and it disappears into abrupt silence
+      const after = cues.filter((c) => c.kind === 'silence' && c.atMs > sting.atMs);
+      expect(after.length, `${id}: silence when it is gone`).toBe(1);
     }
   });
   it('only intensity 2 and 3 events flash, and no script flashes more than 3 times in any second', () => {
@@ -126,7 +151,8 @@ describe('Horror Agent: execution', () => {
     expect(h.names()).toContain('HORROR_EVENT_STARTED');
     expect(h.agent.getSnapshot().visuals.map((v) => v.effect)).toEqual(['unfold']);
     h.advance(700);
-    expect(h.audio.played.map((p) => p.sound)).toEqual(['creak']);
+    expect(h.audio.played.map((p) => p.sound)).toEqual(['bone_crunch']);   // the first joint
+    expect(h.audio.played[0]!.where?.from.z).toBeLessThan(0);            // in front, down the corridor
     h.advance(4280);
     expect(h.names()).not.toContain('HORROR_EVENT_COMPLETED');
     h.advance(30);
@@ -137,26 +163,34 @@ describe('Horror Agent: execution', () => {
     const h = setup();
     h.startRun();
     h.select('the_approach');
-    expect(h.audio.lastAmbient).toBe(0);                           // silence first
     expect(h.agent.getSnapshot().scene.dark).toBe(0.9);
+    const steps = h.audio.played.find((p) => p.sound === 'footsteps')!;
+    expect(steps.where!.from.z).toBeLessThan(steps.where!.to!.z);   // coming closer
     h.advance(550);  expect(h.agent.getSnapshot().scene.watcher).toBe(2);
     h.advance(700);  expect(h.agent.getSnapshot().scene.watcher).toBe(3);
     h.advance(700);  expect(h.agent.getSnapshot().scene.watcher).toBe(4);
-    h.advance(700);  expect(h.agent.getSnapshot().visuals.map((v) => v.effect)).toContain('approach');
-    expect(h.audio.played.map((p) => p.sound)).toContain('scream');
+    h.advance(350);  expect(h.audio.silences).toEqual([350]);       // 2.25 s: silence before it hits
+    h.advance(350);  expect(h.agent.getSnapshot().visuals.map((v) => v.effect)).toEqual(expect.arrayContaining(['approach', 'scare']));
+    expect(h.audio.played.map((p) => p.sound)).toContain('sting_approach');
     expect(h.agent.getSnapshot().flashes.shown).toBe(4);
-    h.advance(1550); expect(h.agent.getSnapshot().visuals.map((v) => v.effect)).toContain('blackout');
-    h.advance(1350); expect(h.agent.getSnapshot()).toMatchObject({ current: null, scene: { watcher: 0, dark: 0.45 } });
+    h.advance(2000); expect(h.agent.getSnapshot().visuals.map((v) => v.effect)).toContain('blackout');
+    expect(h.audio.silences).toEqual([350, 900]);                   // and gone, into silence
+    h.advance(1650); expect(h.agent.getSnapshot()).toMatchObject({ current: null, scene: { watcher: 0, dark: 0.45 } });
   });
-  it('the face in the dark: LOW LIGHT for almost 4 s of silence, then the scream', () => {
+  it('the face in the dark: wet breathing in front, an inhale right beside you, a whisper, silence, then the scream', () => {
     const h = setup();
     h.startRun();
     h.select('face_reveal');
     expect(h.agent.getSnapshot().visuals.map((v) => v.effect)).toEqual(['lowlight']);
     h.advance(3850);
-    expect(h.audio.played.map((p) => p.sound)).toEqual(['breath']);
+    expect(h.audio.played.map((p) => p.sound)).toEqual(['breath_wet', 'inhale', 'whisper']);
+    const inhale = h.audio.played[1]!.where!.from;
+    expect(Math.hypot(inhale.x, inhale.z)).toBeLessThan(1);         // right beside the player
+    expect(inhale.x).toBeLessThan(0);                                // on the left
+    expect(h.audio.silences).toEqual([500]);
     h.advance(100);
-    expect(h.audio.played.map((p) => p.sound)).toEqual(expect.arrayContaining(['scream', 'impact']));
+    expect(h.audio.played.at(-1)?.sound).toBe('sting_face');
+    expect(h.agent.getSnapshot().visuals.map((v) => v.effect)).toEqual(expect.arrayContaining(['lowlight', 'scare', 'jolt']));
   });
   it('the false alarm builds and then cuts to silence: nothing appears', () => {
     const h = setup();
@@ -164,7 +198,7 @@ describe('Horror Agent: execution', () => {
     h.select('false_alarm');
     expect(h.audio.lastAmbient).toBeGreaterThan(1);
     h.advance(4050);
-    expect(h.audio.lastAmbient).toBe(0);
+    expect(h.audio.silences).toEqual([500]);
     expect(h.agent.getSnapshot().visuals).toEqual([]);
     expect(h.agent.getSnapshot().scene.watcher).toBe(0);
   });
@@ -181,9 +215,9 @@ describe('Horror Agent: execution', () => {
     const h = setup();
     h.startRun();
     const before = h.audio.lastAmbient;
-    h.select('silence');
-    expect(h.audio.lastAmbient).toBe(0);
-    h.advance(4010);
+    h.select('whisper');
+    expect(h.audio.lastAmbient).toBe(0.5);
+    h.advance(3510);
     expect(h.audio.lastAmbient).toBe(before);
   });
   it('raises the drone with the threat level', () => {
@@ -224,9 +258,9 @@ describe('Horror Agent: the persistent scene (the Watcher and the darkness)', ()
     h.select('the_approach');
     h.advance(1500);                     // Watcher at 3, lunge and scream still pending
     h.bus.emit('PHASE_CHANGED', { from: 'ACTIVE', to: 'ELIMINATED' });
-    expect(h.audio.stopped).toContain('growl');
+    expect(h.audio.stopped).toEqual(expect.arrayContaining(['footsteps', 'growl_deep']));
     h.advance(6000);
-    expect(h.audio.played.map((p) => p.sound)).not.toContain('scream');
+    expect(h.audio.played.map((p) => p.sound)).not.toContain('sting_approach');
     expect(h.agent.getSnapshot().scene).toEqual({ watcher: 0, dark: 0 });
     expect(scenes(h).at(-1)).toEqual({ watcher: 0, dark: 0 });
     expect(h.sched.pending()).toBe(0);
@@ -342,15 +376,15 @@ describe('Horror Agent: safety rules', () => {
     h.select('flicker'); h.advance(700);         // flash at 600 ms of this event, 650 ms after the last one
     expect(h.agent.getSnapshot().flashes.softened).toBe(1);
   });
-  it('reduced effects: the crawler has no flashes, no impact and a quieter screech; it plays soft', () => {
+  it('reduced effects: the crawler has no flashes, no colour break and a much quieter stinger; it plays soft', () => {
     const full = setup();
     full.startRun(); full.select('crawler_rush'); full.advance(1500);
     const soft = setup({ reduced: true });
     soft.startRun(); soft.select('crawler_rush'); soft.advance(1500);
     expect(soft.agent.getSnapshot().flashes.shown).toBe(0);
-    expect(soft.audio.played.map((p) => p.sound)).not.toContain('impact');
-    const screech = (x: typeof full) => x.audio.played.find((p) => p.sound === 'screech')!.gain;
-    expect(screech(soft)).toBeLessThan(screech(full));
+    expect(soft.agent.getSnapshot().visuals.map((v) => v.effect)).not.toContain('scare');
+    const sting = (x: typeof full) => x.audio.played.find((p) => p.sound === 'sting_crawler')!.gain;
+    expect(sting(soft)).toBeLessThan(sting(full) / 2);
     expect(soft.agent.getSnapshot().visuals.find((v) => v.effect === 'crawler')?.variant).toBe('soft');
   });
 });
