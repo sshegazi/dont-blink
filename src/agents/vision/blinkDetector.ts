@@ -9,9 +9,15 @@ export interface Frame {
   faceFound: boolean;
   /** Head turned too far for eye scores to be trusted. */
   offAxis: boolean;
-  /** Eye-closure scores, 0 (open) to 1 (closed). */
+  /** Eye-closure scores from the face model, 0 (open) to 1 (closed). */
   left: number;
   right: number;
+  /**
+   * Eye aspect ratio from the eyelid landmarks (height / width of the eye opening), when available.
+   * It reacts on the very frame the lid moves, where the model's score lags and smooths fast blinks.
+   */
+  earLeft?: number;
+  earRight?: number;
 }
 
 export type DetectorEvent =
@@ -19,20 +25,40 @@ export type DetectorEvent =
   | { type: 'TRACKING_LOST'; reason: 'no_face' | 'off_axis' }
   | { type: 'EYES_OPEN'; left: number; right: number }
   | { type: 'EYES_CLOSED_CANDIDATE'; frames: number; durationMs: number }
-  | { type: 'BLINK_CONFIRMED'; atMs: number; left: number; right: number };
+  | { type: 'BLINK_CONFIRMED'; atMs: number; left: number; right: number; eye: 'left' | 'right' | 'both'; how: BlinkHow };
+
+/** Which rule caught it (shown in the Control Center, useful when tuning). */
+export type BlinkHow = 'held' | 'deep' | 'fast' | 'lid';
+
+/** What the detector knows about one eye: its calibrated thresholds and its recent open level. */
+interface Eye {
+  threshold: number;
+  /** Calibrated open-eye aspect ratio (null until calibration measured it). */
+  earOpen: number | null;
+  /** Rolling level of this eye's score while open (adapts to light, squint, head pitch). */
+  baseline: number | null;
+  prev: number;
+}
 
 /**
  * Turns a stream of frames into blink decisions. Pure logic: no camera, no DOM, fully testable.
  *
- * A blink is confirmed only when ALL of these hold:
- *  1. tracking is healthy (face present, facing the camera, past the settle frames)
- *  2. BOTH eyes are at or above the threshold
- *  3. for at least minFrames consecutive frames
- *  4. spanning at least minDurationMs (so frame rate does not change the rule)
- * Losing the face, even for one frame, resets the closure count. Tracking trouble is never a blink.
+ * Every kind of blink counts, including a wink: each eye is judged on its own and EITHER eye
+ * closing is a blink (cfg.winks). An eye counts as closed on a frame when any of these holds:
+ *  - its score is at or above its calibrated threshold;
+ *  - its score jumped at least cfg.jump above its own recent open level, quickly (a fast blink the
+ *    face model only reports as a partial spike);
+ *  - its eyelid gap (aspect ratio) dropped below cfg.earClosed of its calibrated open size.
+ * The blink is confirmed after cfg.minFrames closed frames (and cfg.minDurationMs), or on the
+ * very first frame when the closure is unmistakable (deep: well past the threshold, or the lids
+ * nearly together). A single slightly noisy frame is not enough.
+ *
+ * Never a blink: no face, head turned away, the first frames after the face (re)appears, and a slow
+ * drift (looking down, squinting): the open level follows slow changes, so only quick closures count.
+ * Losing the face, even for one frame, resets a closure in progress.
  */
 export class BlinkDetector {
-  private threshold: number;
+  private eyes: { left: Eye; right: Eye };
   private tracked = false;
   private settle = 0;
   private lostSince: number | null = null;
@@ -41,17 +67,38 @@ export class BlinkDetector {
   private confirmed = false;
 
   constructor(private cfg: BlinkConfig) {
-    this.threshold = cfg.threshold;
+    const eye = (): Eye => ({ threshold: cfg.threshold, earOpen: null, baseline: null, prev: 0 });
+    this.eyes = { left: eye(), right: eye() };
   }
 
-  setThreshold(t: number) { this.threshold = t; }
-  getThreshold() { return this.threshold; }
+  /** Same threshold for both eyes (before calibration, or a manual setting). */
+  setThreshold(t: number) { this.eyes.left.threshold = t; this.eyes.right.threshold = t; }
+  /** Per-eye calibration: thresholds, open eyelid sizes and open levels measured for this visitor. */
+  calibrate(c: { thresholdLeft: number; thresholdRight: number; earLeft: number | null; earRight: number | null; baselineLeft: number; baselineRight: number }) {
+    Object.assign(this.eyes.left, { threshold: c.thresholdLeft, earOpen: c.earLeft, baseline: c.baselineLeft });
+    Object.assign(this.eyes.right, { threshold: c.thresholdRight, earOpen: c.earRight, baseline: c.baselineRight });
+  }
+  getThreshold() { return Math.min(this.eyes.left.threshold, this.eyes.right.threshold); }
   get isTracked() { return this.tracked; }
 
-  /** Forget all state. Call when a run is armed so nothing carries over. */
+  /** Forget the run state (calibration is kept). Call when a run is armed so nothing carries over. */
   reset() {
     this.tracked = false; this.settle = 0; this.lostSince = null;
     this.closedFrames = 0; this.closedStart = 0; this.confirmed = false;
+    for (const e of [this.eyes.left, this.eyes.right]) e.prev = e.baseline ?? 0;
+  }
+
+  /** Is this eye closed on this frame, and how clearly? */
+  private judge(e: Eye, score: number, ear: number | undefined): { closed: boolean; deep: boolean; how: BlinkHow } {
+    const c = this.cfg;
+    const base = e.baseline ?? score;
+    const rise = score - base;
+    const quick = score - e.prev >= c.jump * 0.5 || this.closedFrames > 0; // the jump started fast (or a closure is under way)
+    const lid = e.earOpen && ear !== undefined ? ear / e.earOpen : 1;
+    if (lid <= c.earClosed) return { closed: true, deep: lid <= c.earClosed * 0.7, how: 'lid' };
+    if (score >= e.threshold) return { closed: true, deep: score >= e.threshold + c.deepMargin, how: 'held' };
+    if (rise >= c.jump && quick) return { closed: true, deep: rise >= c.jump + c.deepMargin, how: 'fast' };
+    return { closed: false, deep: false, how: 'held' };
   }
 
   process(f: Frame): DetectorEvent[] {
@@ -73,13 +120,16 @@ export class BlinkDetector {
 
     this.lostSince = null;
     this.settle++;
-    if (this.settle < this.cfg.settleFrames) return events; // first frames after (re)appearing are unreliable
+    if (this.settle < this.cfg.settleFrames) { this.remember(f, false, false); return events; } // first frames after (re)appearing are unreliable
     if (!this.tracked) {
       this.tracked = true;
       events.push({ type: 'FACE_DETECTED' });
     }
 
-    const closed = f.left >= this.threshold && f.right >= this.threshold;
+    const L = this.judge(this.eyes.left, f.left, f.earLeft);
+    const R = this.judge(this.eyes.right, f.right, f.earRight);
+    const closed = this.cfg.winks ? L.closed || R.closed : L.closed && R.closed;
+    this.remember(f, L.closed, R.closed);
     if (!closed) {
       this.closedFrames = 0;
       events.push({ type: 'EYES_OPEN', left: f.left, right: f.right });
@@ -90,10 +140,23 @@ export class BlinkDetector {
     this.closedFrames++;
     const durationMs = f.t - this.closedStart;
     events.push({ type: 'EYES_CLOSED_CANDIDATE', frames: this.closedFrames, durationMs });
-    if (!this.confirmed && this.closedFrames >= this.cfg.minFrames && durationMs >= this.cfg.minDurationMs) {
+    const deep = (L.closed && L.deep) || (R.closed && R.deep);
+    const held = this.closedFrames >= this.cfg.minFrames && durationMs >= this.cfg.minDurationMs;
+    if (!this.confirmed && (deep || held)) {
       this.confirmed = true;
-      events.push({ type: 'BLINK_CONFIRMED', atMs: f.t, left: f.left, right: f.right });
+      const eye = L.closed && R.closed ? 'both' : L.closed ? 'left' : 'right';
+      const how = deep ? (L.closed && L.deep ? L.how : R.how) : (L.closed ? L.how : R.how);
+      events.push({ type: 'BLINK_CONFIRMED', atMs: f.t, left: f.left, right: f.right, eye, how: deep && how === 'held' ? 'deep' : how });
     }
     return events;
+  }
+
+  /** Updates each eye's open level (only from open frames, slowly) and its previous score. */
+  private remember(f: Frame, leftClosed: boolean, rightClosed: boolean) {
+    const a = this.cfg.baselineRate;
+    for (const [e, s, closed] of [[this.eyes.left, f.left, leftClosed], [this.eyes.right, f.right, rightClosed]] as const) {
+      if (!closed) e.baseline = e.baseline === null ? s : e.baseline + (s - e.baseline) * a;
+      e.prev = s;
+    }
   }
 }

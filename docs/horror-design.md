@@ -50,6 +50,10 @@ The biggest scares break out of the window and fill the screen for a moment, the
 
 From two more references (an indie short where a grinning figure stands still in a doorway, then fills the screen smeared and tinted; a scrapped FNAF prototype whose scare is a garish, posterized face held for about 3 s): each jumpscare is now **a whisper beside you, complete silence, then the stinger and the picture on the same millisecond**, and the picture **holds for about 2 s** with the colour breaking from calm green into posterized blood red and sickly yellow, smeared sideways, stuttering, slowly pushing in. Then a blackout into abrupt silence. The crawler is 4.2 s long, the face 6.6 s, the approach 6.2 s; scare cooldowns are 32 s. Sound design: `docs/audio-design.md`.
 
+## Exhibition pacing
+
+The game is for a booth: fast-ish, fun, unforgettable, without boring a visitor or overwhelming them at the start. Threat tiers now start at 6 s (UNEASY), 16 s (DANGER) and 35 s (CRITICAL); the Director decides every 3 s; and a Knowledge Base rule (SCARE-DUE) makes sure a jumpscare comes at least every 11 s once past CALM (teasers step aside; the Director still chooses between the scares, the Watcher and waiting). Measured over 16 simulated runs: footsteps behind you at 2 s, the Watcher at 8-17 s, the **first jumpscare at 17-26 s**, the **climax at 35-71 s in 16 of 16 runs** (most at 35-44 s), and **3 jumpscares in the first minute of every run**.
+
 ## Rules (Knowledge Base)
 
 SETTLING, WATCHER-ALREADY-HERE (it cannot appear twice), WATCHER-ABSENT (no step before it appears), WATCHER-AT-LIMIT (no closer than distance 3 outside the climax), CLIMAX-NEEDS-WATCHER (the approach is the payoff: only after the Watcher came at least halfway), CLIMAX-SPENT (once per run), CLIMAX-NEEDS-TRACKING (10 s of stable tracking).

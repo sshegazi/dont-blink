@@ -34,7 +34,20 @@ export interface VisionStatus {
 export interface SimulationOptions { profile?: SimProfileId; seed?: number; override?: Partial<SimProfile>; awayBudgetMs?: number }
 
 /** One measured frame, from the camera or from the simulation. */
-interface MeasuredFrame { faceFound: boolean; offAxis: boolean; faceWidth: number; left: number; right: number }
+interface MeasuredFrame { faceFound: boolean; offAxis: boolean; faceWidth: number; left: number; right: number; earLeft?: number; earRight?: number }
+
+/** Eyelid landmarks (MediaPipe face mesh): corner, upper, upper, corner, lower, lower. Subject's own left/right. */
+const LID = { left: [362, 385, 387, 263, 373, 380], right: [33, 160, 158, 133, 153, 144] } as const;
+type Pt = { x: number; y: number };
+/** Eye aspect ratio: how open the lids are relative to the eye's width (about 0.25-0.35 open, under 0.12 shut). */
+function eyeAspect(lm: readonly Pt[], idx: readonly number[], aspect: number): number | undefined {
+  const p = idx.map((i) => lm[i]);
+  if (p.some((q) => !q)) return undefined;
+  const d = (a: Pt, b: Pt) => Math.hypot((a.x - b.x) * aspect, a.y - b.y);
+  const [p1, p2, p3, p4, p5, p6] = p as Pt[];
+  const w = d(p1!, p4!);
+  return w > 0 ? (d(p2!, p6!) + d(p3!, p5!)) / (2 * w) : undefined;
+}
 
 /** Friendly text for the ways a webcam request can fail. Pure, so it is unit-tested. */
 export function describeCameraError(err: unknown): string {
@@ -270,7 +283,10 @@ export class VisionAgent {
         offAxis = Math.abs(yaw) > this.cfg.maxOffAxisYaw;
       }
     }
-    if (!this.processFrame(t, { faceFound: !!lm, offAxis, faceWidth, left, right })) return;
+    const aspect = v.videoHeight > 0 ? v.videoWidth / v.videoHeight : 4 / 3;
+    const earLeft = lm ? eyeAspect(lm, LID.left, aspect) : undefined;
+    const earRight = lm ? eyeAspect(lm, LID.right, aspect) : undefined;
+    if (!this.processFrame(t, { faceFound: !!lm, offAxis, faceWidth, left, right, earLeft, earRight })) return;
     this.draw(lm, left, right);
   };
 
@@ -281,11 +297,11 @@ export class VisionAgent {
    * blink fast path) has stopped the source, so the caller must not draw.
    */
   private processFrame(t: number, m: MeasuredFrame): boolean {
-    const { faceFound, offAxis, faceWidth, left, right } = m;
+    const { faceFound, offAxis, faceWidth, left, right, earLeft, earRight } = m;
     const positionOk = faceFound && faceWidth >= this.cfg.minFaceWidth && faceWidth <= this.cfg.maxFaceWidth;
 
     this.trackStats(t, faceFound);
-    const events = this.detector.process({ t, faceFound, offAxis, left, right });
+    const events = this.detector.process({ t, faceFound, offAxis, left, right, earLeft, earRight });
     this.forward(events, t, left, right);
     if (!this.running) return false;
 
@@ -300,11 +316,14 @@ export class VisionAgent {
         : faceWidth > this.cfg.maxFaceWidth ? 'Move back from the camera.'
         : this.status.brightness < 45 ? 'Too dark. Turn on a light.'
         : this.status.brightness > 215 ? 'Too bright. Reduce the glare behind you.' : '';
-      cal = this.calibrator.add(t, faceFound && !offAxis && positionOk && problem === '', left, right, problem);
+      cal = this.calibrator.add(t, faceFound && !offAxis && positionOk && problem === '', left, right, problem, earLeft, earRight);
       const res = this.calibrator.getResult();
       if (res && cal.state === 'done') {
         this.calibrating = false;
-        this.detector.setThreshold(res.threshold);
+        this.detector.calibrate({
+          thresholdLeft: res.thresholdLeft, thresholdRight: res.thresholdRight, earLeft: res.earLeft, earRight: res.earRight,
+          baselineLeft: res.baselineLeft, baselineRight: res.baselineRight,
+        });
         threshold = res.threshold;
         calibrated = true;
         justCalibrated = true;
@@ -334,7 +353,7 @@ export class VisionAgent {
           break;
         case 'EYES_CLOSED_CANDIDATE': this.bus.emit('EYES_CLOSED_CANDIDATE', { frames: e.frames, durationMs: e.durationMs }); break;
         case 'BLINK_CONFIRMED':
-          if (this.armed) this.bus.emit('BLINK_CONFIRMED', { atMs: e.atMs, left, right });
+          if (this.armed) this.bus.emit('BLINK_CONFIRMED', { atMs: e.atMs, left, right, eye: e.eye, how: e.how });
           break;
       }
     }

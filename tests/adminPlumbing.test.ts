@@ -183,21 +183,21 @@ describe('Knowledge Agent: difficulty tiers changed by the operator', () => {
   }
   it('the new tier boundaries take effect after reloadRules()', () => {
     const k = kb('WELCOME');
-    DEFAULT_SETTINGS.difficulty.tiers[1]!.fromMs = 8000;
+    DEFAULT_SETTINGS.difficulty.tiers[1]!.fromMs = 12_000;
     DEFAULT_SETTINGS.difficulty.tiers[2]!.fromMs = 20_000;
     expect(k.agent.reloadRules()).toBe(true);
-    expect([0, 7999, 8000, 19_999, 20_000, 74_999, 75_000].map(k.threatAt)).toEqual(['CALM', 'CALM', 'UNEASY', 'UNEASY', 'DANGER', 'DANGER', 'CRITICAL']);
+    expect([0, 11_999, 12_000, 19_999, 20_000, 34_999, 35_000].map(k.threatAt)).toEqual(['CALM', 'CALM', 'UNEASY', 'UNEASY', 'DANGER', 'DANGER', 'CRITICAL']);
   });
   it('without a reload the old boundaries stay (which is why Admin Mode triggers one)', () => {
     const k = kb('WELCOME');
-    DEFAULT_SETTINGS.difficulty.tiers[1]!.fromMs = 8000;
-    expect(k.threatAt(8500)).toBe('CALM');
+    DEFAULT_SETTINGS.difficulty.tiers[1]!.fromMs = 12_000;
+    expect(k.threatAt(8500)).toBe('UNEASY'); // still the old 6 s boundary
   });
   it('is refused during a run, so a run never changes its rules half way', () => {
     const k = kb('ACTIVE');
-    DEFAULT_SETTINGS.difficulty.tiers[1]!.fromMs = 8000;
+    DEFAULT_SETTINGS.difficulty.tiers[1]!.fromMs = 12_000;
     expect(k.agent.reloadRules()).toBe(false);
-    expect(k.threatAt(8500)).toBe('CALM');
+    expect(k.threatAt(8500)).toBe('UNEASY'); // the run keeps the rules it started with
   });
 });
 

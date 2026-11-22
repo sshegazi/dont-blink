@@ -11,7 +11,7 @@ An honest list of what this project does not do, does not guarantee, or has not 
 
 ## 2. Blink detection
 
-- **Accuracy on real people has not been measured.** The rule (both eyes closed for at least 2 frames and 60 ms, factory values) is unit-tested on synthetic eye scores. Nobody has measured how often it misses a real blink or fires on a squint, and the values were chosen by hand.
+- **Accuracy on real people has not been measured.** The rule (EITHER eye, so winks count: 2 closed frames, or one frame when unmistakable, or a quick jump above that eye's own open level, or the eyelid gap from the landmarks; factory values) is unit-tested on synthetic eye scores. Nobody has measured how often it misses a real blink or fires on a squint, and the values were chosen by hand.
 - **A very fast blink can slip through.** A closure shorter than the frame-and-time rule is treated as noise. This favours the visitor and is deliberate, because a false blink ends a run unfairly, but it means "the first blink" is "the first blink the rule can see".
 - **Glasses, glare, heavy eyelids and low light** can change the eye scores. Calibration measures the visitor's own open-eye level and raises the threshold (never above 0.85), and the lighting check accepts brightness between 45 and 215 on a 0 to 255 scale. How well that works across many faces and cameras is untested.
 - **One face is tracked.** MediaPipe is asked for one face. If two people are in the frame, which one is followed is not controlled and was not tested.

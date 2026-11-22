@@ -80,6 +80,7 @@ export class WebAudioEngine implements AudioOutput {
     this.master = ctx.createGain();
     this.master.gain.value = 0.5;
     this.master.connect(limiter);
+    this.virtualBass(limiter);
     this.duck = ctx.createGain();
     this.duck.connect(this.master);
     this.world = ctx.createGain();
@@ -279,6 +280,30 @@ export class WebAudioEngine implements AudioOutput {
     return [air, p];
   }
 
+  /**
+   * Psychoacoustic bass ("missing fundamental"): laptop and small booth speakers reproduce almost nothing
+   * below about 100-150 Hz, so the heartbeat, the drone and the impact under every stinger would vanish.
+   * The low band is split off, bent by an asymmetric curve into its harmonics (about 150-650 Hz, which
+   * small speakers can play), and mixed back in: the ear hears the low note from its harmonics.
+   */
+  private virtualBass(into: AudioNode): void {
+    const low = this.ctx.createBiquadFilter();
+    low.type = 'lowpass'; low.frequency.value = 140; low.Q.value = 0.7;
+    const drive = this.ctx.createGain();
+    drive.gain.value = 3;
+    const bend = this.ctx.createWaveShaper();
+    const curve = new Float32Array(1024);
+    for (let i = 0; i < curve.length; i++) { const x = i / 512 - 1; curve[i] = Math.tanh(1.8 * x) + 0.35 * x * x; } // even + odd harmonics
+    bend.curve = curve;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass'; hp.frequency.value = 150; hp.Q.value = 0.7;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 650; lp.Q.value = 0.7;
+    const level = this.ctx.createGain();
+    level.gain.value = 0.4;
+    this.master.connect(low).connect(drive).connect(bend).connect(hp).connect(lp).connect(level).connect(into);
+  }
+
   /** Stingers push everything else down for their length, then let it back up. */
   private duckUnder(t: number, dur: number): void {
     const g = this.duck.gain;
@@ -298,7 +323,11 @@ export class WebAudioEngine implements AudioOutput {
     this.dread.gain.setTargetAtTime(on * 0.5 * d * d, t, 1.2);
   }
 
-  /** One heartbeat: a low "lub" and a softer "dub". Felt more than heard at rest. */
+  /**
+   * One heartbeat: a low "lub" and a softer "dub". The body is a falling low sine (felt on big speakers
+   * and headphones); a short muffled thump in the 120-320 Hz band on top is what a laptop speaker can
+   * actually play, so the heart is heard everywhere.
+   */
   private beat(at: number, k: number): void {
     for (const [off, f0, level] of [[0, 62, 1], [0.15 - 0.05 * k, 52, 0.6]] as const) {
       const o = this.ctx.createOscillator();
@@ -312,6 +341,17 @@ export class WebAudioEngine implements AudioOutput {
       o.connect(g).connect(this.heart);
       o.start(at + off);
       o.stop(at + off + 0.22);
+      // the audible thump: band-limited noise burst, like a pulse heard through the chest
+      const n = this.noiseSource();
+      const bpf = this.ctx.createBiquadFilter();
+      bpf.type = 'bandpass'; bpf.frequency.value = 190; bpf.Q.value = 1.6;
+      const tg = this.ctx.createGain();
+      tg.gain.setValueAtTime(0, at + off);
+      tg.gain.linearRampToValueAtTime(level * 1.4, at + off + 0.008);
+      tg.gain.exponentialRampToValueAtTime(0.001, at + off + 0.09);
+      n.connect(bpf).connect(tg).connect(this.heart);
+      n.start(at + off);
+      n.stop(at + off + 0.12);
     }
   }
 

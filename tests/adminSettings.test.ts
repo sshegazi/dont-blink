@@ -63,12 +63,12 @@ describe('SettingsStore', () => {
   it('applies a change to the live settings IN PLACE (agents hold references to the sub-objects)', () => {
     const { live, store } = setup();
     const blinkRef = live.blink; const tiersRef = live.difficulty.tiers; const tier1 = tiersRef[1];
-    expect(store.apply({ 'blink.lossBudgetMs': 8000, 'difficulty.UNEASY': 20_000, 'horror.maxFlashesPerSecond': 2 })).toEqual({ ok: true });
+    expect(store.apply({ 'blink.lossBudgetMs': 8000, 'difficulty.UNEASY': 10_000, 'horror.maxFlashesPerSecond': 2 })).toEqual({ ok: true });
     expect(live.blink).toBe(blinkRef);
     expect(live.blink.lossBudgetMs).toBe(8000);
     expect(live.difficulty.tiers).toBe(tiersRef);
     expect(tiersRef[1]).toBe(tier1);
-    expect(tier1!.fromMs).toBe(20_000);
+    expect(tier1!.fromMs).toBe(10_000);
     expect(live.horror.maxFlashesPerSecond).toBe(2);
   });
   it('a change that is not valid changes nothing at all, and says why', () => {

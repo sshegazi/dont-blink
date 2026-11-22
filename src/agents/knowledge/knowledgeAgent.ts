@@ -55,6 +55,8 @@ export class KnowledgeAgent {
   private watcher = 0;
   private climaxSpent = false;
   private lastEndAt: number | null = null;
+  /** Survival time of the last jumpscare (scare or climax) this run; null = none yet. */
+  private lastScareAt: number | null = null;
   private settleNeeded = 0;
   private stableSince = 0;
   private frames: readonly EventFrame[];
@@ -98,7 +100,9 @@ export class KnowledgeAgent {
     bus.on('BLINK_CONFIRMED', () => { this.blink = true; this.note('percept', 'blink confirmed'); this.update(); });
     bus.on('HORROR_EVENT_STARTED', ({ eventId }) => {
       this.busy = true; this.executed.set(eventId, this.clock.now());
-      if (this.frames.find((f) => f.id === eventId)?.family === 'climax') this.climaxSpent = true;
+      const family = this.frames.find((f) => f.id === eventId)?.family;
+      if (family === 'climax') this.climaxSpent = true;
+      if (family === 'scare' || family === 'climax') this.lastScareAt = this.survivalMs();
       this.note('percept', `event ${eventId} started`); this.update();
     });
     bus.on('HORROR_EVENT_COMPLETED', ({ eventId }) => {
@@ -184,6 +188,7 @@ export class KnowledgeAgent {
     for (const [id, t] of this.executed) kb.assert('sinceExecuted', id, Math.round(now - t));
     // Scene facts
     kb.set('watcher', this.watcher);
+    if (this.phase === 'ACTIVE') kb.set('sinceScare', Math.round(this.survivalMs() - (this.lastScareAt ?? 0))); else kb.retractAll('sinceScare');
     if (this.climaxSpent) kb.set('climaxSpent', true); else kb.retractAll('climaxSpent');
     if (this.lastEndAt !== null && this.phase === 'ACTIVE') { kb.set('sinceLastEnd', Math.round(now - this.lastEndAt)); kb.set('settleNeeded', this.settleNeeded); }
     else { kb.retractAll('sinceLastEnd'); kb.retractAll('settleNeeded'); }
@@ -212,7 +217,7 @@ export class KnowledgeAgent {
     this.signs = []; this.executed.clear(); this.busy = false;
     this.tracking = 'unknown'; this.blink = false; this.prevRank = 0;
     this.watcher = 0; this.climaxSpent = false;
-    this.lastEndAt = null; this.settleNeeded = 0; this.stableSince = this.clock.now();
+    this.lastEndAt = null; this.settleNeeded = 0; this.stableSince = this.clock.now(); this.lastScareAt = null;
   }
 
   private readThreat(): ThreatLevel {

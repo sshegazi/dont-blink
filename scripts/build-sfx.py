@@ -107,6 +107,18 @@ def mix(*layers):
     return y
 
 
+def rough(x, depth=0.45, lo=45, hi=95, seed=11):
+    """Roughness: fast loudness flutter at 30-150 Hz, the acoustic signature that makes screams (and
+    alarms) activate the amygdala (Arnal et al., Current Biology 2015). The rate wanders so it stays
+    organic rather than a buzz."""
+    rng = np.random.default_rng(seed)
+    n = len(x)
+    knots = rng.uniform(lo, hi, size=max(2, n // (SR // 8)))
+    rate = np.interp(np.arange(n), np.linspace(0, n - 1, len(knots)), knots)
+    phase = 2 * np.pi * np.cumsum(rate) / SR
+    return x * (1 - depth * (0.5 + 0.5 * np.sin(phase)))
+
+
 def squash(x, amount=1.5, length=3.6):
     """Stinger mastering: cut to `length`, saturate gently, then let it decay after the first second
     (a hit and a tail, not a wall of sound)."""
@@ -158,7 +170,7 @@ write('door_creak', pitch(S['creak_door'], 0.8), -22, 'env')
 write('breath_wet', lp(pitch(S['breath_heavy'], 0.84), 3200), -22, 'creature')
 write('breath_close', hp(S['breath_heavy2'], 120), -24, 'creature')
 write('inhale', onset(seg(S['inhale'], 0.2, 1.4)), -20, 'creature')
-write('growl_deep', drive(lp(pitch(seg(S['roar_monster'], 1.3, 4.7), 0.72), 2400), 2.2), -19, 'creature')
+write('growl_deep', rough(drive(lp(pitch(seg(S['roar_monster'], 1.3, 4.7), 0.72), 2400), 2.2), 0.4, 35, 70, 4), -19, 'creature')
 write('growl_beast', drive(pitch(seg(S['beast_angry'], 8.8, 11.9), 0.8), 1.8), -20, 'creature')
 write('bone_snap', onset(seg(S['neck_snap'], 0.5, 1.3)), -19, 'creature')
 write('bone_crunch', onset(S['bone_crunch']), -20, 'creature')
@@ -177,16 +189,16 @@ smash = onset(seg(S['door_smash'], 1.0, 4.6))
 clap = lp(seg(S['thunder_b'], 0.45, 4.0), 2500)
 
 screech = onset(S['screech_monster'], 10)
-write('sting_crawler', squash(mix((drive(hp(screech, 250), 3.0), 0.0, 1.0), (metal, 0.0, 0.55), (sub, 0.0, 1.2),
-                           (drive(pitch(screech, 0.7), 2.0), 0.02, 0.45))), -12, 'sting')
+write('sting_crawler', squash(mix((rough(drive(hp(screech, 250), 3.0), 0.5, seed=1), 0.0, 1.0), (metal, 0.0, 0.55), (sub, 0.0, 1.2),
+                           (drive(pitch(screech, 0.7), 2.0), 0.02, 0.45))), -10, 'sting')
 
 scream = onset(seg(S['scream_demonic'], 0.0, 3.4), 18)
-write('sting_face', squash(mix((drive(scream, 3.5), 0.0, 1.0), (drive(pitch(scream, 0.78), 2.5), 0.0, 0.5),
-                        (smash, 0.0, 0.5), (sub, 0.0, 1.3))), -12, 'sting')
+write('sting_face', squash(mix((rough(drive(scream, 3.5), 0.45, seed=2), 0.0, 1.0), (drive(pitch(scream, 0.78), 2.5), 0.0, 0.5),
+                        (smash, 0.0, 0.5), (sub, 0.0, 1.3))), -10, 'sting')
 
 human = onset(seg(S['scream_long'], 1.5, 5.2), 14)
-write('sting_approach', squash(mix((drive(pitch(human, 0.86), 3.0), 0.0, 0.9), (drive(scream, 3.0), 0.05, 0.7),
-                            (metal, 0.0, 0.6), (sub, 0.0, 1.4), (clap, 0.0, 0.5)), 1.6, 4.2), -12, 'sting')
+write('sting_approach', squash(mix((rough(drive(pitch(human, 0.86), 3.0), 0.45, seed=3), 0.0, 0.9), (drive(scream, 3.0), 0.05, 0.7),
+                            (metal, 0.0, 0.6), (sub, 0.0, 1.4), (clap, 0.0, 0.5)), 1.6, 4.2), -10, 'sting')
 
 short = onset(seg(S['scream_short'], 0.3, 1.2), 14)
 write('sting_short', squash(mix((drive(short, 3.0), 0.0, 1.0), (metal, 0.0, 0.4)), 2.0, 1.6), -14, 'sting')

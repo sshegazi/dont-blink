@@ -70,8 +70,8 @@ describe('StateMachine (game state transitions)', () => {
 describe('threat tiers', () => {
   it('maps survival time to configured tiers', () => {
     expect(threatForSurvival(0)).toBe('CALM');
-    expect(threatForSurvival(20_000)).toBe('UNEASY');
-    expect(threatForSurvival(45_000)).toBe('DANGER');
-    expect(threatForSurvival(100_000)).toBe('CRITICAL');
+    expect(threatForSurvival(10_000)).toBe('UNEASY');
+    expect(threatForSurvival(20_000)).toBe('DANGER');
+    expect(threatForSurvival(40_000)).toBe('CRITICAL');
   });
 });

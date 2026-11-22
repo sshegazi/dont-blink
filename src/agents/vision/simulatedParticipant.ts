@@ -9,7 +9,7 @@ import type { Rng } from '../../core/random';
  *
  * What it does while a run is armed:
  *  - blinks, with a chance per second that grows with eye strain and jumps after a scare;
- *  - twitches: one-frame lid flickers that are below the blink rule and must NOT end the run;
+ *  - twitches: brief partial lid flickers (the lid dips a little, one or two frames) that must NOT end the run;
  *  - looks away now and then, which is tracking loss and must never count as a blink.
  * Before the run is armed (calibration, countdown) it holds still with its eyes open.
  */
@@ -161,7 +161,8 @@ export class SimulatedParticipant {
       } else if (r < pBlink + pTwitch) {
         this.action = 'twitching';
         this.actionFrames = 0;
-        this.closedLevel = 0.88 + this.rng() * 0.08;
+        // A partial flicker: the lid dips a little, well short of closing (a full closure IS a blink).
+        this.closedLevel = this.openBias + 0.08 + this.rng() * 0.1;
         this.counts.twitches++;
       } else if (r < pBlink + pTwitch + pAway) {
         const ms = AWAY_MS[0] + this.rng() * (AWAY_MS[1] - AWAY_MS[0]);
@@ -180,10 +181,11 @@ export class SimulatedParticipant {
         : { faceFound: false, offAxis: false, faceWidth: 0, left: 0, right: 0, action: 'away' };
     }
     if (this.action === 'blinking' || this.action === 'twitching') {
+      const jitter = this.action === 'twitching' ? 0.02 : 0.04;
       return {
         faceFound: true, offAxis: false, faceWidth: 0.4,
-        left: Math.min(1, this.closedLevel + (this.rng() - 0.5) * 0.04),
-        right: Math.min(1, this.closedLevel + (this.rng() - 0.5) * 0.04),
+        left: Math.min(1, this.closedLevel + (this.rng() - 0.5) * jitter),
+        right: Math.min(1, this.closedLevel + (this.rng() - 0.5) * jitter),
         action: this.action,
       };
     }
@@ -197,8 +199,8 @@ export class SimulatedParticipant {
    */
   private settleGap(): number { return this.cfg.settleFrames + 2; }
 
-  /** Frames a twitch lasts: always one fewer than the blink rule needs, so it can never be confirmed. */
-  private twitchFrames(): number { return Math.max(0, this.cfg.minFrames - 1); }
+  /** Frames a twitch lasts: one or two (it is the depth, not the length, that keeps it from being a blink). */
+  private twitchFrames(): number { return Math.max(1, Math.min(2, this.cfg.minFrames - 1)); }
 
   private open(): number {
     const noise = (this.rng() + this.rng() - 1) * 0.03;

@@ -9,7 +9,7 @@ sequenceDiagram
   participant P as Performance Agent
 
   C->>V: eye scores for one frame
-  Note over V: Blink rule: both eyes closed for 2 frames<br/>and 60 ms (factory values)
+  Note over V: Blink rule: either eye (winks count), 2 closed frames<br/>or 1 if unmistakable, fast jumps and eyelid gap too
   V->>B: BLINK_CONFIRMED
   B->>K: observes the blink (subscribed before the Orchestrator)
   B->>O: fast path handler

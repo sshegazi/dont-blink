@@ -1,6 +1,6 @@
 # Testing report
 
-> **Update, 22 November 2026 (audio overhaul, after this report):** `npm test` now runs **387 tests in 23 files, all passing** (new: `tests/ambience.test.ts` and jumpscare timing rules in `tests/horrorAgent.test.ts`). The audio mix is measured separately with offline renders; see `docs/audio-design.md`. The tables below are the original record at `c3de273`.
+> **Update, 22 November 2026 (after this report: audio overhaul, then blink detector and exhibition pacing):** `npm test` now runs **394 tests in 23 files, all passing**; the blink rule changed (either eye, winks count; see `docs/horror-design.md`) (new: `tests/ambience.test.ts` and jumpscare timing rules in `tests/horrorAgent.test.ts`). The audio mix is measured separately with offline renders; see `docs/audio-design.md`. The tables below are the original record at `c3de273`.
 
 What was tested, how, with what result, and what was **not** tested. Numbers in the first two sections come from commands run on **22 November 2026** at commit `c3de273` plus the Phase 11 architecture test, on Node v22.23.5 in a Linux container (not on the exhibition laptop). Section 5 lists, in one place, everything that has not been checked.
 
