@@ -26,4 +26,5 @@ Four agents (Vision, Game Director, Horror, Performance) coordinated by an Orche
 - Time always comes from an injected `Clock` (performance.now in production, FakeClock in tests).
 - Randomness is injected (seedable) so Director decisions are testable.
 - Horror events are data entries in the event library, not hard-coded branches.
+- `tests/architecture.test.ts` checks hard rules 2, 4 and 7 against the source text (import directions, who may emit which event, no network or recording APIs, where storage is used). If you move files or add a folder, update it; never weaken it to make a change pass.
 - Commands: `npm run dev`, `npm test`, `npm run typecheck`, `npm run build`.

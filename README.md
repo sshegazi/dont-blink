@@ -5,7 +5,7 @@ The player stares at a night-vision security feed of a corridor deep in a facili
 
 Everything runs locally on one laptop: no cloud backend, no external AI API, and no webcam frames are ever stored.
 
-> **Status:** Horror overhaul (live 3D night-vision camera feed, three creatures; layout unchanged) delivered on top of Phase 10. Phase 10 (demo mode with a simulated participant) delivered, 358 tests passing. Phases 0–10 done; the final documents remain. Real-camera, exhibition-display and speaker checks are still to be done on the exhibition laptop. See [Roadmap](#roadmap).
+> **Status:** Phase 11 (the final technical documents) is delivered on top of the horror overhaul and Phase 10: 377 tests passing, typecheck and build clean on 22 November 2026. Real-camera, exhibition-display and speaker checks are still to be done on the exhibition laptop (see the [exhibition guide](docs/exhibition-guide.md)). See [Roadmap](#roadmap).
 
 ## AI course topics implemented
 
@@ -20,6 +20,8 @@ Everything runs locally on one laptop: no cloud backend, no external AI API, and
 | Reasoning under uncertainty (HMM belief over player strain) | `src/ai/belief/strainBelief.ts` |
 | Planning | `src/ai/search/plan.ts` |
 | Agent design (PEAS), deciding vs acting | `src/agents/horror/` (executes what the Director selects; owns the persistent room state) |
+
+Technical documents: [`docs/architecture.md`](docs/architecture.md) (with diagrams), [`docs/testing-report.md`](docs/testing-report.md), [`docs/known-limitations.md`](docs/known-limitations.md), [`docs/feature-checklist.md`](docs/feature-checklist.md), [`docs/exhibition-guide.md`](docs/exhibition-guide.md) and [`docs/troubleshooting.md`](docs/troubleshooting.md).
 
 Design write-ups: [`docs/knowledge-base.md`](docs/knowledge-base.md), [`docs/search-and-planning.md`](docs/search-and-planning.md), [`docs/horror-agent.md`](docs/horror-agent.md), [`docs/orchestrator.md`](docs/orchestrator.md), [`docs/performance-agent.md`](docs/performance-agent.md), [`docs/horror-design.md`](docs/horror-design.md), [`docs/admin-mode.md`](docs/admin-mode.md) and [`docs/demo-mode.md`](docs/demo-mode.md).
 
@@ -61,7 +63,7 @@ npm run typecheck
 npm run build
 ```
 
-Allow camera access in the browser when prompted. Best on a 16:9 landscape display.
+Allow camera access in the browser when prompted. Best on a 16:9 landscape display. At the exhibition use the built game (`npm run build`, then `npm run preview`), not `npm run dev`: the development version shows two extra buttons for developers. See [`docs/exhibition-guide.md`](docs/exhibition-guide.md).
 
 **No webcam or no volunteer?** Open Admin Mode (`#/admin`, factory PIN 1234) and start a simulated participant under *Demo mode*. It plays a whole run through the real blink detector and is never saved to the leaderboard. See [`docs/demo-mode.md`](docs/demo-mode.md).
 
@@ -78,7 +80,7 @@ src/
   ui/            screens, control-center panels, components, hooks
   styles/        neon-sign / ruined-city look
 tests/           Vitest suites
-docs/            design write-ups
+docs/            architecture, testing report, limitations, guides, design write-ups, diagrams/
 scripts/         MediaPipe setup
 ```
 
@@ -100,7 +102,7 @@ scripts/         MediaPipe setup
 | 9 | Admin Mode (PIN, results search/export/import/delete, settings, testing mode, operator cancel) and the second-screen console | ✅ Done (see `docs/admin-mode.md`) |
 | — | Horror overhaul: live 3D night-vision camera feed, the Watcher, the crawler, the face, near-blink creep (see `docs/horror-design.md`) | 🟡 Delivered, awaiting playtest |
 | 10 | Demo mode: a simulated participant plays a whole run without a webcam (see `docs/demo-mode.md`) | ✅ Done |
-| 11 | Final docs: architecture diagram, testing report, known limitations, exhibition and troubleshooting guides | ⏳ |
+| 11 | Final technical docs: architecture diagrams, testing report, known limitations, feature checklist, exhibition and troubleshooting guides, and an architecture test that checks the hard rules on the source text | ✅ Done |
 
 ## Privacy and safety
 

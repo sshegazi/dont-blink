@@ -1,0 +1,32 @@
+flowchart TB
+  CAM["Webcam"]
+  SIM["Simulated participant<br/>(demo mode)"]
+  V["Vision Agent<br/>MediaPipe, calibration,<br/>blink rule, tracking loss"]
+  K["Knowledge Agent<br/>facts, rules,<br/>forward chaining"]
+  D["Game Director<br/>HMM belief, Minimax + Alpha-Beta<br/>proposes only"]
+
+  subgraph CORE["src/core"]
+    BUS(["Typed EventBus<br/>agents publish and subscribe,<br/>they never call each other"])
+    G["GameStore +<br/>state machine"]
+  end
+
+  O["Orchestrator<br/>blink fast path, Coordinator (5 policies),<br/>feed watchdog, run lifecycle"]
+  H["Horror Agent<br/>event library, cooldowns,<br/>scene state, flash limiter"]
+  P["Performance Agent<br/>leaderboard, personal best,<br/>survival curve"]
+  OUT["3D corridor feed<br/>and sound"]
+  DB[("IndexedDB<br/>name, time, timestamp,<br/>session id")]
+  UI["React screens, Control Center,<br/>Admin Mode"]
+
+  CAM --> V
+  SIM --> V
+  V <--> BUS
+  K <--> BUS
+  D <--> BUS
+  BUS <--> O
+  BUS <--> H
+  BUS <--> P
+  O --> G
+  G --> BUS
+  H --> OUT
+  P --> DB
+  G --> UI

@@ -1,0 +1,13 @@
+flowchart LR
+  D["Game Director<br/>Minimax + Alpha-Beta<br/>chooses an event"]
+  subgraph ORCH["Orchestrator: Coordinator"]
+    C{"Policies, in order<br/>1 NOT-RUNNING<br/>2 FROZEN<br/>3 SETTLE-IN<br/>4 RECOVERY<br/>5 OPERATOR-HOLD"}
+  end
+  H["Horror Agent<br/>plays the event"]
+  K["Knowledge Agent<br/>threat level, cooldowns,<br/>Watcher distance"]
+
+  D -->|"HORROR_EVENT_PROPOSED"| C
+  C -->|"every policy passes:<br/>HORROR_EVENT_SELECTED"| H
+  C -->|"first policy that matches:<br/>HORROR_EVENT_VETOED"| D
+  H -->|"STARTED, COMPLETED,<br/>SCENE_CHANGED"| K
+  K -.->|"which events are allowed<br/>(callback passed in at wiring time)"| D

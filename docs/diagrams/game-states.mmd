@@ -1,0 +1,15 @@
+stateDiagram-v2
+  [*] --> WELCOME
+  WELCOME --> REGISTRATION: Start
+  REGISTRATION --> CALIBRATION: name entered
+  REGISTRATION --> WELCOME: back
+  CALIBRATION --> COUNTDOWN: baseline captured
+  CALIBRATION --> REGISTRATION: back
+  COUNTDOWN --> ACTIVE: countdown ends
+  COUNTDOWN --> CALIBRATION
+  COUNTDOWN --> REGISTRATION
+  ACTIVE --> ELIMINATED: confirmed blink
+  ACTIVE --> REGISTRATION: tracking lost too long, or operator cancel (no score)
+  ELIMINATED --> RESULT: 4 s
+  RESULT --> REGISTRATION: Next participant
+  RESULT --> WELCOME: operator
