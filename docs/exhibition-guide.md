@@ -36,7 +36,8 @@ The last check with a real camera was in an early phase, so go through this whol
 - [ ] `npm run preview` starts and prints an address (normally `http://localhost:4173/`). Open it in the browser.
 - [ ] The browser asks for the camera and, after **Allow**, the calibration screen shows your face.
 - [ ] Calibration finishes ("Camera ready.") with you sitting where visitors will sit, in the room's light.
-- [ ] A real **blink** ends a run straight away, and the elimination screen shows your time.
+- [ ] A real **blink** ends a run straight away, and the elimination screen shows your time. A **wink** ends it too, because either eye counts.
+- [ ] Staying still with your eyes open, glancing down and back up, and a slow squint do **not** end a run. The blink rule was made more sensitive after the last real-face test, so this is the check most likely to show a problem. If a run ends wrongly, see "The run ends when the visitor has not really blinked" in [`troubleshooting.md`](troubleshooting.md).
 - [ ] Turning your head away or leaving the frame **pauses** the timer ("Tracking lost. Look at the camera.") and does not end the run. Coming back resumes it.
 - [ ] Sound plays from the speakers at a level you are happy with at the chair. Click once on the page first so the browser allows sound.
 - [ ] The corridor picture is smooth on this laptop. If the window stays dark with "NO SIGNAL", WebGL is not available in this browser.
@@ -103,7 +104,7 @@ Factory values; Admin Mode shows each allowed range and when a change applies.
 | Frozen-camera limit | 1.5 s | A silent camera counts as tracking lost |
 | Threat levels start at | UNEASY 6 s, DANGER 16 s, CRITICAL 35 s | Of survival time (exhibition pacing) |
 | A jumpscare at least every | 11 s once past CALM | *Pacing* in Admin Mode |
-| One Director decision every | 4 s | First after 3 s; no scares in the first 3 s of a run |
+| One Director decision every | 3 s | First after 2 s; no horror event in the first 2 s of a run (*Quiet start*) |
 | Volume | 0.5, ceiling 0.8 | |
 | Flashes per second | 3 (maximum) | Lower only |
 | PIN | 1234 | Change it |

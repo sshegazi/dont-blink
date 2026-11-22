@@ -1,6 +1,6 @@
 # Architecture
 
-DON'T BLINK is a single-page web app that runs entirely in the browser of one laptop. There is no server code, no database server and no cloud service. This page shows how the parts fit together and which rules keep them apart. Every statement here was checked against the code at commit `c3de273` plus the architecture test added in Phase 11 (see [Dependency rules](#9-dependency-rules-and-how-they-are-enforced)).
+DON'T BLINK is a single-page web app that runs entirely in the browser of one laptop. There is no server code, no database server and no cloud service. This page shows how the parts fit together and which rules keep them apart. Every statement here was checked against the code at commit `c3de273` plus the architecture test added in Phase 11 (see [Dependency rules](#9-dependency-rules-and-how-they-are-enforced)). After the later audio and blink-rule changes, the event table, the start-up order, the main timer, the build figures and the dependency tests were checked again at `d85842f` (the one later commit, `8493f72`, touched only horror visuals, stinger audio and the horror library, and the dependency tests were re-run on it); the internals of the sound engine and of the blink rule are described in their own pages, not here.
 
 ## 1. The picture
 
@@ -113,7 +113,7 @@ CLAUDE.md states the rules; `tests/architecture.test.ts` (19 tests) reads every 
 | Almost no pixels read | The only `getImageData` is the lighting check in the Vision Agent: the frame is shrunk to a 16 × 12 scratch canvas (192 pixels, at most 256 allowed by the test) and averaged into one brightness number |
 | Storage in one place each | `indexedDB` only in `resultStore.ts`, `localStorage` only in `keyValueStore.ts`, no cookies |
 
-Each rule was broken on purpose in the source, one at a time, to check the test notices (17 changes, all caught, files restored afterwards). Limits of this kind of check: it reads text, so it cannot see a call built from a string, and it checks only the rules listed.
+Each rule was broken on purpose in the source, one at a time, to check the test notices (17 changes, all caught, files restored afterwards; this was done at `c3de273` and has not been repeated since, though the 19 tests still pass at `8493f72`). Limits of this kind of check: it reads text, so it cannot see a call built from a string, and it checks only the rules listed.
 
 ## 10. Where data lives
 
@@ -141,6 +141,6 @@ What does touch the network: one time, `npm run setup` downloads the face model 
 
 Stack as pinned in `package.json`: Vite 8.3.8, React 19.3.1, TypeScript 7.0.2 (strict, plus `noUncheckedIndexedAccess`), `@mediapipe/tasks-vision` 1.2.3, three 0.169, Vitest 5.1.1 with jsdom 31 and fake-indexeddb 6.2.8.
 
-Production build on 22 November 2026 (`npm run build`, exit 0, 120 modules): the app script is 558.09 kB (169.17 kB gzipped), three.js 674.85 kB (171.62 kB gzipped), the head-scan loader 46.02 kB, the render engine 20.69 kB, styles 30.08 kB. Vite warns that two chunks are over 500 kB; the game is served from the same machine, so this was left as it is. Total `dist/` is 33 MB, of which 29 MB is the MediaPipe WASM runtime.
+Production build at `8493f72` on 22 November 2026 (`npm run build`, exit 0, 123 modules): the app script is 578.30 kB (175.04 kB gzipped), three.js 674.85 kB (171.62 kB gzipped), the head-scan loader 46.02 kB, the render engine 25.45 kB, styles 30.08 kB. Vite warns that two chunks are over 500 kB; the game is served from the same machine, so this was left as it is. Total `dist/` is 35 MB (`du -sh`), of which 29 MB is the MediaPipe WASM runtime and 4.4 MB is the head scan and sound files in `assets/dont-blink`.
 
 Related write-ups: [`orchestrator.md`](orchestrator.md), [`knowledge-base.md`](knowledge-base.md), [`search-and-planning.md`](search-and-planning.md), [`horror-agent.md`](horror-agent.md), [`horror-design.md`](horror-design.md), [`performance-agent.md`](performance-agent.md), [`admin-mode.md`](admin-mode.md), [`demo-mode.md`](demo-mode.md).

@@ -1,6 +1,6 @@
 # Feature checklist
 
-What exists, how far it has been checked, and what does not exist. Status as of 22 November 2026, commit `c3de273` plus the Phase 11 documents and architecture test (377 tests passing, typecheck and build clean; see [`testing-report.md`](testing-report.md)).
+What exists, how far it has been checked, and what does not exist. Status as of 22 November 2026 at commit `8493f72` (394 tests in 23 files passing, typecheck and build clean, all run that day; see [`testing-report.md`](testing-report.md)).
 
 **Status key**
 
@@ -34,7 +34,8 @@ A row can carry two marks, for example ✅ and 🟡: the logic is tested, and th
 | Per-visitor calibration of the open-eye level | ✅ 🟡 | `calibrator` ✅ (restart on blink or lost face, threshold cap, low frame rate) |
 | Position and lighting checks, with hints ("Move closer", "Too dark"...) | 🔶 | In the code and visible on the screen; no automated test for the hint logic |
 | Blink rule: either eye (winks count), per-eye calibration, deep one-frame closures, fast partial blinks, eyelid gap; once per run | ✅ | `blinkDetector`, `calibrator`; false alarms (one noisy frame, slow squint, drift, lost or turned face) tested; **not yet measured on real faces** |
-| Settle frames after a face appears; head-turn guard | ✅ | `blinkDetector` |
+| Head-turn guard: eye scores are not trusted while the head is turned | ✅ | `blinkDetector`, `simulatedParticipant` (removing the guard by hand fails 3 tests) |
+| Settle frames after a face appears | 🔶 | In the code (`settleFrames`). The test that covered it was removed when the blink rule was rewritten; switching it off by hand fails no vision test (checked 22 Nov 2026) |
 | **First confirmed blink ends the run immediately; nothing can delay it** | ✅ | `orchestratorPhase7` (runs ended before `emit()` returns), `orchestrator`, `architecture` (only the Orchestrator ends a run) |
 | Tracking loss is never a blink; total loss over 5 s voids the run with no score | ✅ | `orchestrator`, `blinkDetector` |
 | Frozen-camera watchdog (1.5 s) | ✅ | `orchestratorPhase7` |
@@ -48,7 +49,7 @@ A row can carry two marks, for example ✅ and 🟡: the logic is tested, and th
 |---|---|---|
 | Multi-agent system over a typed event bus; agents never import each other | ✅ | `src/agents/*`, `src/core`; `architecture` (19), `core` |
 | Coordination by mediation: the Director proposes, the Coordinator approves or vetoes (5 policies, fixed order) | ✅ | `src/orchestrator/coordinator.ts`; `orchestratorPhase7`, `directorAgent` |
-| Knowledge base: facts, frames, 17 rules, forward chaining to a fixpoint, negation as failure, truth maintenance, `why()` explanations | ✅ | `src/ai/kb`; `kb` (11), `knowledgeAgent` (31) |
+| Knowledge base: facts, frames, 24 rules, forward chaining to a fixpoint, negation as failure, truth maintenance, `why()` explanations | ✅ | `src/ai/kb`; `kb` (11), `knowledgeAgent` (33). The rule count is what `buildDefaultRules()` returns (run 22 Nov 2026) |
 | Adversarial search: Minimax, Alpha-Beta with move ordering, near-optimal (ε) sampling, recorded search tree | ✅ | `src/ai/search/minimax.ts`, `directorModel.ts`; `minimax`, `directorModel` |
 | Alpha-Beta gives the same answers as Minimax | ✅ | 600 random trees and the real model at 4 threat levels |
 | Reasoning under uncertainty: HMM belief about the player's strain | ✅ | `src/ai/belief/strainBelief.ts`; `strainBelief` (7), `directorModel` |
@@ -66,8 +67,8 @@ A row can carry two marks, for example ✅ and 🟡: the logic is tested, and th
 
 | Feature | Status | Evidence and notes |
 |---|---|---|
-| 15 events held as data in a library, with cooldowns, minimum threat and settle times | ✅ | `eventFrames.ts`, `horrorLibrary.ts`; `horrorAgent` (36), `knowledgeAgent` |
-| Rules: cooldown, no overlap, settling, threat gate, the Watcher's presence and limit, climax needs the Watcher, climax once per run, climax needs steady tracking | ✅ | `knowledgeAgent` |
+| 15 events held as data in a library, with cooldowns, minimum threat and settle times | ✅ | `eventFrames.ts`, `horrorLibrary.ts`; `horrorAgent` (37), `knowledgeAgent` |
+| Rules: cooldown, no overlap, settling, threat gate, the Watcher's presence and limit, climax needs the Watcher, climax once per run, climax needs steady tracking, and exhibition pacing (past CALM, a jumpscare is due at least every 11 s, so teasers step aside) | ✅ | `knowledgeAgent` |
 | Persistent scene: the Watcher's distance (0 to 4) and darkness | ✅ | `horrorAgent`, `knowledgeAgent` |
 | Near-blink creep: when the eyes start to close the Watcher steps closer | ✅ | `horrorAgent`: "a near-blink brings the Watcher one step closer" |
 | The final approach, once per run | ✅ | `horrorAgent`: "the approach runs in order..." |
@@ -119,7 +120,7 @@ A row can carry two marks, for example ✅ and 🟡: the logic is tested, and th
 |---|---|---|
 | TypeScript strict, no `any` outside the bus | ✅ | `npm run typecheck`, exit 0 on 22 Nov 2026 (the "no `any` outside the bus" convention is not checked by a tool) |
 | Injected clock and seedable randomness | ✅ | Used throughout; every time-based test runs on a fake clock |
-| Hard rules checked on the source text | ✅ | `architecture` (19 tests, 17 mutation checks caught) |
+| Hard rules checked on the source text | ✅ | `architecture` (19 tests, still passing at `8493f72`; 17 mutation checks caught, run at `c3de273` and not repeated since) |
 | Production build | ✅ | `npm run build`, exit 0; two chunks over 500 kB (warning only) |
 | Test suite | ✅ | 394 tests in 23 files, all passing (after the audio overhaul, blink detector and pacing changes) |
 | Headless-browser scripts kept in the repository | ❌ | They were run from a scratch folder and are not committed |

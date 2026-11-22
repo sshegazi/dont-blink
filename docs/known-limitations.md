@@ -4,7 +4,7 @@ An honest list of what this project does not do, does not guarantee, or has not 
 
 ## 1. Not checked on the real setup
 
-- **The current build has not been tried with a real camera and face.** The last real-face check was in Phase 3. Everything since (Director, Horror Agent, 3D corridor, Admin Mode, demo mode) was tested with synthetic input and in a headless browser.
+- **The current build has not been tried with a real camera and face.** The last real-face check was in Phase 3. Everything since (Director, Horror Agent, 3D corridor, Admin Mode, demo mode, the either-eye blink rule, the exhibition pacing and the audio overhaul) was tested with synthetic input, offline renders of the sound, and in a headless browser.
 - **The exhibition display, speakers and second monitor have not been tried.** Loudness at the chair, the look of the 3D feed on that screen, and the operator window on a real second monitor are all unchecked.
 - **The 3D feed has only run with software rendering** (a headless browser). Frame rate on the exhibition laptop's GPU is unknown. If WebGL is not available the window stays dark with "NO SIGNAL" and the game still runs.
 - **The browser used for the exhibition is not decided.** Only Chromium-based engines were used for browser checks.
@@ -12,8 +12,9 @@ An honest list of what this project does not do, does not guarantee, or has not 
 ## 2. Blink detection
 
 - **Accuracy on real people has not been measured.** The rule (EITHER eye, so winks count: 2 closed frames, or one frame when unmistakable, or a quick jump above that eye's own open level, or the eyelid gap from the landmarks; factory values) is unit-tested on synthetic eye scores. Nobody has measured how often it misses a real blink or fires on a squint, and the values were chosen by hand.
-- **A very fast blink can slip through.** A closure shorter than the frame-and-time rule is treated as noise. This favours the visitor and is deliberate, because a false blink ends a run unfairly, but it means "the first blink" is "the first blink the rule can see".
-- **Glasses, glare, heavy eyelids and low light** can change the eye scores. Calibration measures the visitor's own open-eye level and raises the threshold (never above 0.85), and the lighting check accepts brightness between 45 and 215 on a 0 to 255 scale. How well that works across many faces and cameras is untested.
+- **The rule is sensitive, and neither error rate is measured.** Every kind of blink counts (either eye, one unmistakable frame, a fast partial blink, the eyelid gap), so a quick squint, a sudden glance or glare on one eye could be taken for a blink and end a run unfairly. Synthetic cases of that kind (one noisy frame, a partial squint, a slow drift, a one-frame face dropout, a lost or turned face) are tested; real ones are not. A blink too brief and shallow for every signal could still be missed, so "the first blink" means "the first blink the rule can see".
+- **The settle-frames guard has no test.** The detector ignores the first few frames after a face (re)appears, because they are unreliable. The test that covered this was removed when the blink rule was rewritten, and a hand check on 22 November 2026 found that switching the guard off fails none of the vision tests. The head-turn guard is covered: removing it fails three tests.
+- **Glasses, glare, heavy eyelids and low light** can change the eye scores. Calibration measures each eye's own open level and raises that eye's threshold (capped at 0.6 at factory settings; Admin Mode can move the cap between 0.45 and 0.95), and the lighting check accepts brightness between 45 and 215 on a 0 to 255 scale. How well that works across many faces and cameras is untested.
 - **One face is tracked.** MediaPipe is asked for one face. If two people are in the frame, which one is followed is not controlled and was not tested.
 - **The window must stay visible.** The camera loop runs on `requestAnimationFrame`, which browsers pause for a hidden tab or a fully covered window. By design the watchdog then counts the silence as tracking loss (the run pauses, and is voided after 5 s in total), but this was not tried in a real browser.
 - **A lost face is not a blink**, so a visitor who turns away is not punished, only paused. A visitor who leaves the frame for more than 5 s in total gets no score for that run.
@@ -56,7 +57,7 @@ An honest list of what this project does not do, does not guarantee, or has not 
 
 - **The face model needs one internet-connected setup.** `npm run setup` copies the MediaPipe runtime from `node_modules` and downloads the model (`face_landmarker.task`) from Google's storage into `public/mediapipe/`, which is not committed. If that download fails the game shows "The face-tracking model could not be loaded". After setup, no internet is needed. The model's address is Google's and could change.
 - **Serve the app from the root of an address.** The model and runtime are requested from `/mediapipe/...`, so the app cannot live in a sub-folder, and opening `dist/index.html` by double-click is not supported or tried. Use `npm run dev`, or `npm run build` then `npm run preview`.
-- **Two bundle chunks are over 500 kB** (the app, 558 kB, and three.js, 675 kB). Vite warns. It does not matter on one local machine.
+- **Two bundle chunks are over 500 kB** (the app, 578 kB, and three.js, 675 kB). Vite warns. It does not matter on one local machine.
 - **A dead entry in the event contract:** `SETTINGS_CHANGED` is declared but never used.
 - **The headless-browser scripts used for earlier checks are not in the repository**, so those results cannot be reproduced from a clone.
 - **Third-party material:** the head scan used for the final scare is CC BY 3.0 (credit and notice are in the README and next to the file). three.js is MIT.
