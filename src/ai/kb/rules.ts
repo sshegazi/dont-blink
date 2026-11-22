@@ -43,7 +43,7 @@ export function buildDefaultRules(settings: Settings = DEFAULT_SETTINGS): Rule[]
       conditions: [when('event', '?e'), when('minThreat', '?e', '?r'), when('threatRank', '?tr'), cmp('?tr', '<', '?r')],
       effects: [pat('unavailable', '?e', 'threat_too_low')],
     },
-    // ---- The gate (Phase 8.6) ----
+    // ---- The corridor and the Watcher (Phase 10) ----
     {
       id: 'ROOM-SETTLING', stratum: 0,
       description: 'After an event, nothing else may start until its settle time of quiet has passed.',
@@ -51,26 +51,38 @@ export function buildDefaultRules(settings: Settings = DEFAULT_SETTINGS): Rule[]
       effects: [pat('unavailable', '?e', 'settling')],
     },
     {
-      id: 'GATE-ALREADY-OPEN', stratum: 0,
-      description: 'Once the gate has burst open, it cannot rattle or creak open again this run.',
-      conditions: [when('family', '?e', 'gate'), when('gate', 'open')],
-      effects: [pat('unavailable', '?e', 'gate_open')],
+      id: 'WATCHER-ALREADY-HERE', stratum: 0,
+      description: 'The Watcher cannot appear while it is already standing in the corridor.',
+      conditions: [when('watcher', '?w'), cmp('?w', '>=', 1)],
+      effects: [pat('unavailable', 'watcher_appears', 'watcher_present')],
     },
     {
-      id: 'GATE-AJAR', stratum: 0,
-      description: 'The gate cannot creak open while it is already ajar.',
-      conditions: [when('gate', 'ajar')],
-      effects: [pat('unavailable', 'gate_creak', 'gate_ajar')],
+      id: 'WATCHER-ABSENT', stratum: 0,
+      description: 'The Watcher cannot step closer before it has appeared.',
+      conditions: [when('watcher', 0)],
+      effects: [pat('unavailable', 'watcher_step', 'watcher_absent')],
+    },
+    {
+      id: 'WATCHER-AT-LIMIT', stratum: 0,
+      description: 'Outside the climax the Watcher comes no closer than a few metres.',
+      conditions: [when('watcher', '?w'), cmp('?w', '>=', 3)],
+      effects: [pat('unavailable', 'watcher_step', 'watcher_close')],
+    },
+    {
+      id: 'CLIMAX-NEEDS-WATCHER', stratum: 0,
+      description: 'The approach is the payoff: it needs the Watcher to have come at least halfway first.',
+      conditions: [when('family', '?e', 'climax'), when('watcher', '?w'), cmp('?w', '<', 2)],
+      effects: [pat('unavailable', '?e', 'watcher_not_close')],
     },
     {
       id: 'CLIMAX-SPENT', stratum: 0,
-      description: 'The crawl happens at most once per run.',
+      description: 'The approach happens at most once per run.',
       conditions: [when('family', '?e', 'climax'), when('climaxSpent', true)],
       effects: [pat('unavailable', '?e', 'already_spent')],
     },
     {
       id: 'CLIMAX-NEEDS-TRACKING', stratum: 0,
-      description: `The crawl needs tracking to have been stable for ${settings.climax.stableTrackingMs / 1000}s.`,
+      description: `The approach needs tracking to have been stable for ${settings.climax.stableTrackingMs / 1000}s.`,
       conditions: [when('family', '?e', 'climax'), when('trackingStable', '?t'), cmp('?t', '<', settings.climax.stableTrackingMs)],
       effects: [pat('unavailable', '?e', 'tracking_unstable')],
     },

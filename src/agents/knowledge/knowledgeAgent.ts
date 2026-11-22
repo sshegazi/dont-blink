@@ -51,8 +51,8 @@ export class KnowledgeAgent {
   private executed = new Map<string, number>();
   private busy = false;
   private prevRank = 0;
-  // The gate
-  private gate: 'closed' | 'ajar' | 'open' = 'closed';
+  // How close the Watcher stands (0 = not there)
+  private watcher = 0;
   private climaxSpent = false;
   private lastEndAt: number | null = null;
   private settleNeeded = 0;
@@ -107,8 +107,12 @@ export class KnowledgeAgent {
       this.settleNeeded = this.frames.find((f) => f.id === eventId)?.settleMs ?? 0;
       this.note('percept', `event ${eventId} completed`); this.update();
     });
-    bus.on('SCENE_CHANGED', ({ gate }) => {
-      if (gate !== this.gate) { this.gate = gate; this.note('percept', `the gate is now ${gate}`); this.update(); }
+    bus.on('SCENE_CHANGED', ({ watcher }) => {
+      if (watcher !== this.watcher) {
+        this.watcher = watcher;
+        this.note('percept', watcher === 0 ? 'the corridor is empty' : `the Watcher is at distance ${watcher}`);
+        this.update();
+      }
     });
 
     this.update();
@@ -149,14 +153,14 @@ export class KnowledgeAgent {
   get base(): KnowledgeBase { return this.kb; }
 
   /** What the Director needs, read from the inferred facts (never computed here a second time). */
-  directorInputs(): { threatRank: number; available: string[]; executedAgoMs: Record<string, number>; gate: 'closed' | 'ajar' | 'open'; climaxSpent: boolean } {
+  directorInputs(): { threatRank: number; available: string[]; executedAgoMs: Record<string, number>; watcher: number; climaxSpent: boolean } {
     const ago: Record<string, number> = {};
     for (const b of this.kb.ask(pat('sinceExecuted', '?e', '?ms'))) ago[String(b['?e'])] = Number(b['?ms']);
     return {
       threatRank: this.readNumber('threatRank'),
       available: this.kb.ask(pat('available', '?e')).map((b) => String(b['?e'])),
       executedAgoMs: ago,
-      gate: this.gate,
+      watcher: this.watcher,
       climaxSpent: this.climaxSpent,
     };
   }
@@ -178,8 +182,8 @@ export class KnowledgeAgent {
     if (this.busy) kb.set('horrorBusy', true); else kb.retractAll('horrorBusy');
     kb.retractAll('sinceExecuted');
     for (const [id, t] of this.executed) kb.assert('sinceExecuted', id, Math.round(now - t));
-    // Gate facts
-    kb.set('gate', this.gate);
+    // Scene facts
+    kb.set('watcher', this.watcher);
     if (this.climaxSpent) kb.set('climaxSpent', true); else kb.retractAll('climaxSpent');
     if (this.lastEndAt !== null && this.phase === 'ACTIVE') { kb.set('sinceLastEnd', Math.round(now - this.lastEndAt)); kb.set('settleNeeded', this.settleNeeded); }
     else { kb.retractAll('sinceLastEnd'); kb.retractAll('settleNeeded'); }
@@ -207,7 +211,7 @@ export class KnowledgeAgent {
   private resetRun(): void {
     this.signs = []; this.executed.clear(); this.busy = false;
     this.tracking = 'unknown'; this.blink = false; this.prevRank = 0;
-    this.gate = 'closed'; this.climaxSpent = false;
+    this.watcher = 0; this.climaxSpent = false;
     this.lastEndAt = null; this.settleNeeded = 0; this.stableSince = this.clock.now();
   }
 

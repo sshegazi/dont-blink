@@ -7,9 +7,9 @@ import { NullAudio, type AudioOutput } from './audio';
  *   drone (synthesized, always on) ──▶ ambient gain ──┐
  *   one-shots: samples + synthesized ─▶ effects gain ──┼──▶ master ──▶ limiter ──▶ speakers
  *
- * Recorded samples (public/assets/dont-blink/audio, made for this project) give the gate its metal:
+ * Recorded samples (public/assets/dont-blink/audio, made for this project) give the corridor its metal:
  * the latch, an impact, breathing, a scraping wheel. Everything else is synthesized here: wind,
- * whispers, the creak of the gate, chain clanks, electrical buzz, scuttling, growls, the screech and
+ * whispers, creaking joints, chain clanks, electrical buzz, scuttling, growls, the screech and
  * the scream. The scream is built to be LOUD; the compressor at the end is a hard limiter, so even
  * the scream cannot exceed a fixed peak, on top of the master volume cap in config.
  *
@@ -137,6 +137,10 @@ class WebAudioEngine implements AudioOutput {
       case 'scuttle': this.scuttle(out, add, t, dur, gain); break;
       case 'growl': this.growl(out, add, t, dur, gain); break;
       case 'buzz': this.buzz(out, add, t, dur, gain); break;
+      case 'footsteps': this.footsteps(out, add, t, dur, gain); break;
+      case 'riser': this.riser(out, add, t, dur, gain); break;
+      case 'static': this.staticBurst(out, add, t, dur, gain); break;
+      case 'tape': this.tape(out, add, t, dur, gain); break;
     }
     sources.forEach((s) => s.start(t));
     sources.forEach((s) => s.stop(t + dur + 0.1));
@@ -277,7 +281,7 @@ class WebAudioEngine implements AudioOutput {
     return w;
   }
 
-  /** Wind through the gate: two noise bands that wander, gusting, drifting between the ears. */
+  /** Wind through the corridor: two noise bands that wander, gusting, drifting between the ears. */
   private wind(out: GainNode, add: <T extends AudioScheduledSourceNode>(s: T) => T, t: number, dur: number, gain: number) {
     const pan = this.ctx.createStereoPanner();
     pan.pan.setValueAtTime(-0.6, t);
@@ -362,7 +366,7 @@ class WebAudioEngine implements AudioOutput {
     out.gain.exponentialRampToValueAtTime(0.001, t + dur);
   }
 
-  /** The gate creaking: stick-slip, a low buzz whose pitch jumps irregularly, through a resonant filter. */
+  /** Creaking (the unfolding thing's joints): stick-slip, a low buzz whose pitch jumps irregularly, through a resonant filter. */
   private creak(out: GainNode, add: <T extends AudioScheduledSourceNode>(s: T) => T, t: number, dur: number, gain: number) {
     const o = add(this.osc('sawtooth', 60));
     let k = 0;
@@ -483,5 +487,95 @@ class WebAudioEngine implements AudioOutput {
     }
     n.connect(hp).connect(zap).connect(out);
     this.env(out.gain, t, dur, gain, 0.02, 0.2);
+  }
+
+  /** Slow, heavy steps on concrete somewhere down the corridor: each one closer, then they stop. */
+  private footsteps(out: GainNode, add: <T extends AudioScheduledSourceNode>(s: T) => T, t: number, dur: number, gain: number) {
+    const pan = this.ctx.createStereoPanner();
+    pan.pan.setValueAtTime(0.5, t);
+    pan.pan.linearRampToValueAtTime(-0.1, t + dur);
+    pan.connect(out);
+    const steps = Math.max(3, Math.floor((dur - 0.8) / 0.62));
+    for (let i = 0; i < steps; i++) {
+      const at = t + 0.15 + i * 0.62 + (Math.random() - 0.5) * 0.06;
+      const level = 0.25 + 0.75 * (i / Math.max(1, steps - 1)); // closer each step
+      const thud = this.osc('sine', 85); // started and stopped on its own beat, not with the rest
+      thud.frequency.setValueAtTime(110, at);
+      thud.frequency.exponentialRampToValueAtTime(45, at + 0.14);
+      const tg = this.ctx.createGain();
+      tg.gain.value = 0;
+      tg.gain.setValueAtTime(0, at);
+      tg.gain.linearRampToValueAtTime(level, at + 0.008);
+      tg.gain.exponentialRampToValueAtTime(0.001, at + 0.22);
+      thud.connect(tg).connect(pan);
+      thud.start(at); thud.stop(at + 0.25);
+      const grit = add(this.noiseSource());
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass'; bp.frequency.value = 1800; bp.Q.value = 0.8;
+      const gg = this.ctx.createGain();
+      gg.gain.value = 0;
+      gg.gain.setValueAtTime(0, at);
+      gg.gain.linearRampToValueAtTime(level * 0.35, at + 0.005);
+      gg.gain.exponentialRampToValueAtTime(0.001, at + 0.09);
+      grit.connect(bp).connect(gg).connect(pan);
+    }
+    this.env(out.gain, t, dur, gain, 0.02, 0.3);
+  }
+
+  /** A rising cluster: everything says something is about to happen. Ends abruptly. */
+  private riser(out: GainNode, add: <T extends AudioScheduledSourceNode>(s: T) => T, t: number, dur: number, gain: number) {
+    [0, 0.07, 0.13, 0.31].forEach((detune) => {
+      const o = add(this.osc('sawtooth', 110));
+      o.frequency.setValueAtTime(110 * (1 + detune), t);
+      o.frequency.exponentialRampToValueAtTime(880 * (1 + detune), t + dur);
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(300, t);
+      lp.frequency.exponentialRampToValueAtTime(6000, t + dur);
+      const g = this.ctx.createGain();
+      g.gain.value = 0.12;
+      o.connect(lp).connect(g).connect(out);
+    });
+    const n = add(this.noiseSource());
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(400, t);
+    hp.frequency.exponentialRampToValueAtTime(5000, t + dur);
+    const ng = this.ctx.createGain();
+    ng.gain.value = 0.18;
+    n.connect(hp).connect(ng).connect(out);
+    out.gain.setValueAtTime(0, t);
+    out.gain.linearRampToValueAtTime(gain, t + dur * 0.97);
+    out.gain.setValueAtTime(gain, t + dur * 0.97);
+    out.gain.linearRampToValueAtTime(0, t + dur); // cut, not a fade
+  }
+
+  /** A burst of tape static: the feed tearing. */
+  private staticBurst(out: GainNode, add: <T extends AudioScheduledSourceNode>(s: T) => T, t: number, dur: number, gain: number) {
+    const n = add(this.noiseSource());
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = 3200; bp.Q.value = 0.4;
+    const chop = this.ctx.createGain();
+    for (let k = 0; k < dur; k += 0.02) chop.gain.setValueAtTime(Math.random() < 0.25 ? 0.15 : 1, t + k);
+    n.connect(bp).connect(chop).connect(out);
+    this.env(out.gain, t, dur, gain, 0.005, 0.03);
+  }
+
+  /** Camcorder tape hum: mains hum, motor whine and hiss, for the other camera. */
+  private tape(out: GainNode, add: <T extends AudioScheduledSourceNode>(s: T) => T, t: number, dur: number, gain: number) {
+    const hum = add(this.osc('sine', 60));
+    const hg = this.ctx.createGain(); hg.gain.value = 0.5;
+    hum.connect(hg).connect(out);
+    const whine = add(this.osc('sine', 3150));
+    whine.frequency.setValueAtTime(3150, t);
+    for (let k = 0; k < dur; k += 0.3) whine.frequency.setTargetAtTime(3100 + Math.random() * 120, t + k, 0.2); // wow and flutter
+    const wg = this.ctx.createGain(); wg.gain.value = 0.04;
+    whine.connect(wg).connect(out);
+    const n = add(this.noiseSource());
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass'; hp.frequency.value = 4000;
+    const ng = this.ctx.createGain(); ng.gain.value = 0.25;
+    n.connect(hp).connect(ng).connect(out);
+    this.env(out.gain, t, dur, gain, 0.05, 0.1);
   }
 }

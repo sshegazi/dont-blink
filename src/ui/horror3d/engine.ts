@@ -1,0 +1,432 @@
+import * as THREE from 'three';
+import type { SceneState, ActiveVisual } from '../../agents/horror/horrorAgent';
+import type { VisualEffect } from '../../agents/horror/horrorLibrary';
+import { wallTexture, floorTexture, ceilingTexture } from './textures';
+import { buildWatcher, buildCrawler, poseCrawler, buildFace, type Watcher, type Crawler, type Face } from './creatures';
+import { POST_VERTEX, POST_FRAGMENT } from './post';
+
+/**
+ * The horror window: a live 3D security-camera feed of a corridor somewhere in the facility,
+ * rendered small and pushed through a night-vision / VHS shader (src/ui/horror3d/post.ts).
+ *
+ * It DRAWS the Horror Agent's state and decides nothing: the persistent scene (where the Watcher
+ * stands, how dark it is) and the active visual cues, each animated by how long ago it started.
+ * Brightness only ever jumps on a `flash` cue that the Horror Agent let through its flash limiter.
+ */
+export interface FeedState { scene: SceneState; visuals: readonly ActiveVisual[]; paused: boolean }
+
+const CORRIDOR = { width: 2.6, height: 2.8, length: 30 };
+/** Where the Watcher stands for each distance (0 = not there). */
+const WATCHER_AT: readonly { z: number; x: number; tilt: number }[] = [
+  { z: 0, x: 0, tilt: 0 },
+  { z: -14.8, x: 0.05, tilt: 0.12 },
+  { z: -9.5, x: -0.35, tilt: -0.3 },
+  { z: -5.2, x: 0.3, tilt: 0.42 },
+  { z: -2.4, x: 0.05, tilt: -0.55 },
+];
+const LIGHT_Z = [-2.5, -7.5, -12.5, -17.5, -23];
+const LIGHT_BASE = [1.2, 0.9, 1.0, 0.8, 0]; // the last tube is dead: the far end is dark
+
+export class HorrorEngine {
+  private renderer: THREE.WebGLRenderer;
+  private target: THREE.WebGLRenderTarget;
+  private scene = new THREE.Scene();
+  private cam1 = new THREE.PerspectiveCamera(64, 16 / 9, 0.05, 60);
+  private cam2 = new THREE.PerspectiveCamera(70, 16 / 9, 0.05, 60);
+  private postScene = new THREE.Scene();
+  private postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private post: THREE.ShaderMaterial;
+  private fixtures: { light: THREE.PointLight; tube: THREE.MeshBasicMaterial; base: number }[] = [];
+  private ambient = new THREE.AmbientLight(0x9fb59a, 0.05);
+  private ir = new THREE.PointLight(0xffffff, 0, 22, 1.0);
+  private watcher: Watcher;
+  private tall: Watcher;
+  private shadow: Watcher;
+  private crawler: Crawler;
+  private face: Face | null = null;
+  private fallbackFace: THREE.Group;
+  private state: FeedState = { scene: { watcher: 0, dark: 0 }, visuals: [], paused: false };
+  private starts = new Map<number, number>();
+  private raf = 0;
+  private resizeObs: ResizeObserver;
+  private t0 = performance.now();
+  private disposed = false;
+  /** Development only: a frozen clock and a locked state, so exact moments can be rendered and checked. */
+  private frozen: number | null = null;
+  private locked = false;
+  private watcherFace: Face | null = null;
+  private crawlerFace: Face | null = null;
+  private now = () => this.frozen ?? performance.now();
+
+  constructor(private canvas: HTMLCanvasElement, private screen: HTMLElement, private hud: HTMLElement) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(1);
+    this.target = new THREE.WebGLRenderTarget(480, 270, { depthBuffer: true });
+    this.target.texture.minFilter = THREE.LinearFilter;
+    this.post = new THREE.ShaderMaterial({
+      vertexShader: POST_VERTEX, fragmentShader: POST_FRAGMENT, depthTest: false, depthWrite: false,
+      uniforms: {
+        tDiffuse: { value: this.target.texture }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2(480, 270) },
+        uGain: { value: 1.4 }, uNoise: { value: 0.08 }, uGlitch: { value: 0 }, uBlack: { value: 0 }, uMono: { value: 0 },
+      },
+    });
+    this.postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.post));
+
+    this.buildCorridor();
+    const pale = new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.9 });
+    const black = new THREE.MeshBasicMaterial({ color: 0x000000 });
+    const grey = new THREE.MeshStandardMaterial({ color: 0xaaa597, roughness: 0.8 });
+    const gown = new THREE.MeshStandardMaterial({ color: 0xb8b4a6, roughness: 1, side: THREE.DoubleSide });
+    this.watcher = buildWatcher(pale, black, 2.4, gown);
+    this.tall = buildWatcher(grey, black, 3.0);
+    this.shadow = buildWatcher(black, black, 2.5, black);
+    const hide = new THREE.MeshStandardMaterial({ color: 0x9a8f7c, roughness: 0.5, metalness: 0.05 }); // sickly, wet
+    const bone = new THREE.MeshStandardMaterial({ color: 0xe8e0c8, roughness: 0.4 });
+    this.crawler = buildCrawler(hide, black, bone);
+    this.crawler.root.scale.setScalar(1.5);
+    this.fallbackFace = buildWatcher(pale, black, 2.4).head;
+    this.fallbackFace.scale.setScalar(1.6);
+    for (const o of [this.watcher.root, this.tall.root, this.shadow.root, this.crawler.root, this.fallbackFace]) { o.visible = false; this.scene.add(o); }
+
+    this.cam1.position.set(0.85, 2.3, 1.2);
+    this.cam1.lookAt(-0.15, 1.3, -20);
+    this.cam2.position.set(-1.05, 2.62, -11);
+    this.cam2.lookAt(0.5, 1.9, 1);
+    this.scene.add(this.ambient, this.ir);
+    this.scene.fog = new THREE.FogExp2(0x010201, 0.034);
+    this.scene.background = new THREE.Color(0x000000);
+
+    this.resizeObs = new ResizeObserver(() => this.resize());
+    this.resizeObs.observe(canvas);
+    this.resize();
+  }
+
+  /** Attaches the head scan once it has loaded (see sceneAssets). */
+  setHead(geometry: THREE.BufferGeometry, map: THREE.Texture | null) {
+    if (this.disposed || this.face) return;
+    this.face = buildFace(geometry, map);
+    this.face.root.visible = false;
+    this.scene.add(this.face.root);
+    // The Watcher gets the same human face, but chalk white like a mannequin: a person, smoothed over.
+    this.watcherFace = buildFace(geometry, null, 0xe4e0d6);
+    this.watcherFace.root.scale.setScalar(1.35);
+    this.watcherFace.root.position.set(0, 0.05, -0.02);
+    this.watcher.head.children.forEach((c) => { c.visible = false; });
+    this.watcher.head.add(this.watcherFace.root);
+    // The crawler wears a face too, grey and upside down, its jaw hanging open.
+    this.crawlerFace = buildFace(geometry, null, 0x9c9486);
+    this.crawlerFace.root.rotation.set(0, Math.PI, Math.PI);
+    this.crawlerFace.root.scale.setScalar(1.25);
+    this.crawler.head.children.forEach((c) => { c.visible = false; });
+    this.crawler.head.add(this.crawlerFace.root);
+  }
+
+  /** Development only: shows `state` as it looks `ageMs` after its visuals started, frozen. */
+  debugShow(state: FeedState, ageMs: number) {
+    this.locked = true;
+    this.frozen = performance.now();
+    this.starts.clear();
+    for (const v of state.visuals) this.starts.set(v.key, this.frozen - ageMs);
+    this.state = state;
+    this.frame();
+  }
+
+  update(state: FeedState) {
+    if (this.locked) return;
+    const now = this.now();
+    const keys = new Set(state.visuals.map((v) => v.key));
+    for (const v of state.visuals) if (!this.starts.has(v.key)) this.starts.set(v.key, now);
+    for (const k of [...this.starts.keys()]) if (!keys.has(k)) this.starts.delete(k);
+    this.state = state;
+  }
+
+  start() {
+    const loop = () => { if (this.disposed) return; this.frame(); this.raf = requestAnimationFrame(loop); };
+    this.raf = requestAnimationFrame(loop);
+  }
+
+  /** Renders one frame now (used by tests and screenshots). */
+  renderOnce() { this.frame(); }
+
+  dispose() {
+    this.disposed = true;
+    cancelAnimationFrame(this.raf);
+    this.resizeObs.disconnect();
+    this.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.geometry) m.geometry.dispose();
+      const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
+      for (const mat of mats) { for (const v of Object.values(mat)) if (v instanceof THREE.Texture) v.dispose(); mat.dispose(); }
+    });
+    this.target.dispose();
+    this.post.dispose();
+    this.renderer.dispose();
+  }
+
+  // ---------------------------------------------------------------------------
+  private resize() {
+    const w = Math.max(2, this.canvas.clientWidth), h = Math.max(2, this.canvas.clientHeight);
+    this.renderer.setSize(w, h, false);
+    const tw = Math.min(560, w), th = Math.max(2, Math.round((tw * h) / w));
+    this.target.setSize(tw, th);
+    (this.post.uniforms.uRes!.value as THREE.Vector2).set(tw, th);
+    for (const c of [this.cam1, this.cam2]) { c.aspect = w / h; c.updateProjectionMatrix(); }
+  }
+
+  private buildCorridor() {
+    const { width: W, height: H, length: L } = CORRIDOR;
+    const mat = (map: THREE.Texture, rough = 0.9) => new THREE.MeshStandardMaterial({ map, roughness: rough });
+    const plane = (w: number, h: number, m: THREE.Material) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
+    const floor = plane(W, L, mat(floorTexture(), 0.7)); floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, -L / 2 + 2);
+    const ceil = plane(W, L, mat(ceilingTexture())); ceil.rotation.x = Math.PI / 2; ceil.position.set(0, H, -L / 2 + 2);
+    const wt = wallTexture();
+    const left = plane(L, H, mat(wt)); left.rotation.y = Math.PI / 2; left.position.set(-W / 2, H / 2, -L / 2 + 2);
+    const right = plane(L, H, mat(wt.clone())); right.rotation.y = -Math.PI / 2; right.position.set(W / 2, H / 2, -L / 2 + 2);
+    const back = plane(W, H, mat(wt.clone())); back.position.set(0, H / 2, 2.2); back.rotation.y = Math.PI;
+    this.scene.add(floor, ceil, left, right, back);
+    // the far end: a wall with an open doorway into darkness
+    const endZ = -L + 2;
+    const endMat = mat(wallTexture());
+    const sideW = (W - 1.0) / 2;
+    for (const s of [-1, 1]) {
+      const p = plane(sideW, H, endMat); p.position.set(s * (0.5 + sideW / 2), H / 2, endZ); this.scene.add(p);
+    }
+    const lintel = plane(1.0, H - 2.1, endMat); lintel.position.set(0, 2.1 + (H - 2.1) / 2, endZ); this.scene.add(lintel);
+    const voidM = new THREE.MeshBasicMaterial({ color: 0x000000 });
+    const doorway = plane(1.0, 2.1, voidM); doorway.position.set(0, 1.05, endZ - 0.4); this.scene.add(doorway);
+    // side doors along the corridor, some ajar (darkness behind)
+    [[-1, -5.5], [1, -10], [-1, -15.5], [1, -19]].forEach(([s, z], i) => {
+      const frame = plane(1.0, 2.15, new THREE.MeshStandardMaterial({ color: 0x3a3c33, roughness: 0.7 }));
+      frame.rotation.y = s! < 0 ? Math.PI / 2 : -Math.PI / 2;
+      frame.position.set(s! * (W / 2 - 0.01), 1.07, z!);
+      this.scene.add(frame);
+      if (i % 2 === 1) {
+        const gap = plane(0.28, 2.05, voidM);
+        gap.rotation.y = frame.rotation.y;
+        gap.position.set(s! * (W / 2 - 0.02), 1.03, z! + 0.33);
+        this.scene.add(gap);
+      }
+    });
+    // pipes along the ceiling corner
+    const pipeM = new THREE.MeshStandardMaterial({ color: 0x4b4d44, roughness: 0.5, metalness: 0.4 });
+    for (const [x, y, r] of [[W / 2 - 0.12, H - 0.12, 0.05], [W / 2 - 0.26, H - 0.09, 0.03]] as const) {
+      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, 8), pipeM);
+      pipe.rotation.x = Math.PI / 2; pipe.position.set(x, y, -L / 2 + 2); this.scene.add(pipe);
+    }
+    // fluorescent tubes
+    LIGHT_Z.forEach((z, i) => {
+      const tube = new THREE.MeshBasicMaterial({ color: 0xf2ffe8 });
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 1.2), tube);
+      m.position.set(0, H - 0.03, z);
+      this.scene.add(m);
+      const light = new THREE.PointLight(0xe6f2dc, 0, 9, 1.4);
+      light.position.set(0, H - 0.25, z);
+      this.scene.add(light);
+      this.fixtures.push({ light, tube, base: LIGHT_BASE[i]! });
+    });
+  }
+
+  /** The newest active visual of a kind, and how long ago it started (ms). */
+  private active(effect: VisualEffect): { v: ActiveVisual; t: number } | null {
+    const now = this.now();
+    let best: { v: ActiveVisual; t: number } | null = null;
+    for (const v of this.state.visuals) {
+      if (v.effect !== effect) continue;
+      const t = now - (this.starts.get(v.key) ?? now);
+      if (!best || t < best.t) best = { v, t };
+    }
+    return best;
+  }
+
+  private frame() {
+    const time = (this.now() - this.t0) / 1000;
+    const { scene, paused } = this.state;
+    const flash = this.state.visuals.find((v) => v.effect === 'flash' && v.flash);
+    const flashT = flash ? this.now() - (this.starts.get(flash.key) ?? 0) : Infinity;
+    const lowlight = this.active('lowlight');
+    const cam2 = this.active('cam2');
+    const crawl = this.active('crawler');
+    const approach = this.active('approach');
+    const unfold = this.active('unfold');
+    const silhouette = this.active('silhouette');
+    const blackout = this.active('blackout');
+    const glitch = this.active('glitch');
+    const jolt = this.active('jolt');
+
+    // ---- light ---------------------------------------------------------------
+    let light = paused ? 0.9 : 1 - scene.dark * 0.85;
+    if (lowlight) light = 0;
+    if (flashT < 220) light = Math.max(light, 2.6 * (1 - flashT / 220));
+    this.fixtures.forEach((f, i) => {
+      // the far tube is dying: a slow, smooth sag (never a sudden jump)
+      const dying = i === 3 ? 0.7 + 0.3 * Math.sin(time * 1.7) : 1;
+      const v = f.base * light * dying;
+      f.light.intensity = v * 3;
+      f.tube.color.setScalar(Math.min(1, 0.06 + v * 0.8));
+    });
+    this.ambient.intensity = 0.04 + 0.05 * light;
+
+    // ---- camera ----------------------------------------------------------------
+    const cam = cam2 && !paused ? this.cam2 : this.cam1;
+    this.cam1.position.set(0.85, 2.3, 1.2);
+    this.cam1.lookAt(-0.15, 1.3, -20);
+    this.cam1.rotation.z += Math.sin(time * 0.7) * 0.002; // the mount hums
+    if (jolt && jolt.v.variant === 'full') {
+      const k = Math.max(0, 1 - jolt.t / jolt.v.durationMs) * 0.05;
+      this.cam1.position.x += (Math.random() - 0.5) * k; this.cam1.position.y += (Math.random() - 0.5) * k;
+      this.cam1.rotation.z += (Math.random() - 0.5) * k;
+    }
+    const forward = new THREE.Vector3(); this.cam1.getWorldDirection(forward);
+    this.ir.position.copy(this.cam1.position);
+    this.ir.intensity = lowlight ? 0 : 1.1; // the camera's own infrared lamp: pale things glow
+
+    // ---- the Watcher -----------------------------------------------------------
+    const w = this.watcher;
+    w.root.visible = scene.watcher > 0;
+    if (w.root.visible) {
+      const at = WATCHER_AT[scene.watcher]!;
+      w.root.position.set(at.x, 0, at.z);
+      w.root.scale.setScalar(1);
+      w.head.rotation.set(0.1, 0, at.tilt);
+      w.root.lookAt(this.cam1.position.x, 0, this.cam1.position.z);
+      // the closer it is, the more it seems to breathe
+      w.body.scale.y = 1 + Math.sin(time * 1.3) * 0.004 * scene.watcher;
+      if (this.watcherFace) this.watcherFace.uniforms.uJaw.value = 0.05 * scene.watcher;
+      if (approach && approach.v.variant === 'full') {
+        // it is in the lens
+        const p = Math.min(1, approach.t / 220);
+        const target = this.cam1.position.clone().add(forward.clone().multiplyScalar(0.62));
+        const from = new THREE.Vector3(at.x, 0, at.z);
+        w.root.position.lerpVectors(from, new THREE.Vector3(target.x, this.cam1.position.y - 2.2 * 1.02, target.z), p * p);
+        w.head.rotation.set(0.05, 0, -0.25 + Math.sin(time * 40) * 0.05);
+        if (this.watcherFace) this.watcherFace.uniforms.uJaw.value = Math.min(1, approach.t / 300);
+        this.ir.intensity = 0.8;
+      }
+    }
+
+    // ---- the unfolding thing ---------------------------------------------------
+    this.tall.root.visible = !!unfold;
+    if (unfold) {
+      const p = Math.min(1, unfold.t / (unfold.v.durationMs * 0.85));
+      const e = unfold.v.variant === 'full' ? Math.floor(p * 7) / 7 + (p * 7 % 1 > 0.85 ? 0.04 : 0) : p; // joint by joint
+      this.tall.root.position.set(0.35, 0, -8);
+      this.tall.root.lookAt(this.cam1.position.x, 0, this.cam1.position.z);
+      this.tall.body.scale.y = 0.32 + 0.68 * Math.min(1, e);
+      this.tall.body.rotation.x = 1.25 * (1 - Math.min(1, e)) + 0.05;
+      this.tall.head.rotation.set(-0.9 * (1 - e), 0, Math.sin(time * 3) * 0.08 + 0.35 * e);
+    }
+
+    // ---- the silhouette in the flashes -----------------------------------------
+    this.shadow.root.visible = !!silhouette;
+    if (silhouette) {
+      this.shadow.root.position.set(-0.2, 0, -8.5);
+      this.shadow.root.lookAt(this.cam1.position.x, 0, this.cam1.position.z);
+    }
+
+    // ---- the crawler -----------------------------------------------------------
+    const c = this.crawler;
+    c.root.visible = false;
+    if (crawl) {
+      c.root.visible = true;
+      const s = crawl.t / 1000;
+      const drop = crawl.v.variant === 'full' && crawl.t >= 1450;
+      if (!drop) {
+        // upside down along the far ceiling, then it lets go, lands, and rushes the camera on the floor
+        const p = Math.min(1, crawl.t / 1450);
+        const endZ = crawl.v.variant === 'full' ? -1.4 : -6;
+        if (p < 0.45) {
+          c.root.position.set(0.1, CORRIDOR.height, -24 + 9 * (p / 0.45));
+          c.root.rotation.set(0, Math.PI, Math.PI); // head first toward the camera
+        } else if (p < 0.55) {
+          const f = (p - 0.45) / 0.1; // falling, twisting over
+          c.root.position.set(0.1, CORRIDOR.height * (1 - f * f), -15);
+          c.root.rotation.set(0, Math.PI, Math.PI * (1 - f));
+        } else {
+          const f = (p - 0.55) / 0.45;
+          c.root.position.set(0.1 - f * 0.2, 0, -15 + (endZ + 15) * f * f);
+          c.root.rotation.set(0, Math.PI, 0); // the head is built along -Z: turn it to face the camera
+        }
+        poseCrawler(c, s, 0.4 + 0.6 * p);
+        if (this.crawlerFace) { this.crawlerFace.root.rotation.set(0, Math.PI, Math.PI); this.crawlerFace.uniforms.uJaw.value = 0.3 + 0.4 * p; }
+      } else {
+        // it drops into the lens, mouth open
+        // orient it facing the lens, rearing up, then move it so its HEAD sits right in front of the lens
+        c.root.position.copy(this.cam1.position);
+        c.root.rotation.set(0, 0, 0);
+        c.root.lookAt(this.cam1.position.clone().add(forward));
+        c.root.rotateX(-0.25);
+        poseCrawler(c, s, 1, 1);
+        c.jaw.rotation.x = 1.1;
+        if (this.crawlerFace) this.crawlerFace.uniforms.uJaw.value = 1;
+        c.root.updateMatrixWorld(true);
+        const headAt = new THREE.Vector3(); c.head.getWorldPosition(headAt);
+        const want = this.cam1.position.clone().add(forward.clone().multiplyScalar(0.95));
+        c.root.position.add(want.sub(headAt));
+        if (this.crawlerFace) {
+          // aim the upside-down face straight into the lens
+          c.root.updateMatrixWorld(true);
+          this.crawlerFace.root.lookAt(this.cam1.position);
+          this.crawlerFace.root.rotateZ(Math.PI + Math.sin(time * 30) * 0.05);
+        }
+        this.ir.intensity = 1.8;
+      }
+    } else if (cam2) {
+      // on camera 2: it is on the ceiling right above camera 1, and at the end it turns its head
+      c.root.visible = true;
+      c.root.position.set(0.15, CORRIDOR.height, -5.5);
+      c.root.rotation.set(0, Math.PI + 0.3, Math.PI);
+      poseCrawler(c, time, 0, 0.6);
+      if (this.crawlerFace) this.crawlerFace.root.rotation.set(0, Math.PI, Math.PI);
+      c.head.rotation.set(0, cam2.t > 2300 ? Math.min(1, (cam2.t - 2300) / 400) * 0.9 : 0, cam2.t > 2300 ? 0.5 : 0);
+    }
+
+    // ---- the face in the dark --------------------------------------------------
+    const face = this.face;
+    const faceObj = face ? face.root : this.fallbackFace;
+    if (face) this.fallbackFace.visible = false;
+    faceObj.visible = !!lowlight;
+    if (lowlight) {
+      const full = lowlight.v.variant === 'full';
+      const scream = lowlight.t >= 3900;
+      const dist = scream && full ? Math.max(0.42, 0.95 - (lowlight.t - 3900) / 200) : full ? 0.95 : 1.4;
+      const p = this.cam1.position.clone().add(forward.clone().multiplyScalar(dist));
+      faceObj.position.set(p.x, p.y - 0.03, p.z);
+      faceObj.lookAt(this.cam1.position);
+      faceObj.rotateZ(scream ? Math.sin(time * 45) * 0.04 : 0.18 + Math.sin(time * 0.6) * 0.03);
+      if (face) face.uniforms.uJaw.value = scream ? Math.min(full ? 1 : 0.35, (lowlight.t - 3900) / 260) : 0.12 + Math.sin(time * 0.9) * 0.04;
+      this.ir.intensity = 1.2;
+    }
+
+    // ---- post ------------------------------------------------------------------
+    const u = this.post.uniforms;
+    u.uTime!.value = time;
+    let gain = 1.45, noise = 0.075;
+    if (lowlight && lowlight.t < 3900) {
+      // the camera gains up in the dark: grain grows, and slowly there is something there
+      const r = Math.min(1, Math.max(0, (lowlight.t - 300) / 3500));
+      gain = 0.05 + 1.25 * Math.pow(r, 1.6);
+      noise = 0.1 + 0.25 * r;
+    } else if (lowlight) { gain = 1.5; noise = 0.18; }
+    if (cam2) noise += 0.05;
+    u.uGain!.value = gain;
+    u.uNoise!.value = noise;
+    u.uMono!.value = cam2 ? 1 : 0;
+    const tear = glitch ? 1 : blackout && blackout.t < 90 ? 0.8 : cam2 && (cam2.t < 250 || cam2.t > cam2.v.durationMs - 300) ? 1 : (!this.locked && Math.sin(time * 0.37) > 0.995 ? 0.25 : 0);
+    u.uGlitch!.value = tear;
+    u.uBlack!.value = blackout && blackout.t > 60 ? 1 : 0;
+
+    // ---- HUD and full-screen takeover -------------------------------------------
+    const takeover = !paused && (
+      (crawl?.v.variant === 'full' && crawl.t >= 1450) ||
+      (lowlight?.v.variant === 'full' && lowlight.t >= 3900) ||
+      (approach?.v.variant === 'full'));
+    this.screen.classList.toggle('feed-takeover', !!takeover);
+    this.hud.dataset.cam = cam2 ? '02' : '01';
+    this.hud.dataset.lowlight = lowlight && lowlight.t < 3900 ? '1' : '0';
+
+    this.renderer.setRenderTarget(this.target);
+    this.renderer.render(this.scene, cam);
+    this.renderer.setRenderTarget(null);
+    this.renderer.render(this.postScene, this.postCam);
+  }
+}

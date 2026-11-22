@@ -8,7 +8,7 @@ import { Leaderboard } from '../components/Leaderboard';
 import { useGame } from '../hooks/useGame';
 import { useOrchestrator } from '../hooks/useOrchestrator';
 import { useHorror } from '../hooks/useHorror';
-import { Gate } from '../components/Gate';
+import { HorrorFeed } from '../components/HorrorFeed';
 import { usePerformance } from '../hooks/usePerformance';
 import { outlasting, nextToBeat, participantKey } from '../../agents/performance/stats';
 
@@ -25,7 +25,7 @@ export function Game() {
   return (
     <main className="game">
       <section className="arena" aria-label="Experiment">
-        <Gate scene={h.scene} visuals={h.visuals} />
+        <HorrorFeed scene={h.scene} visuals={h.visuals} paused={paused} />
         <p className="arena-msg">{paused ? 'Tracking lost. Look at the camera.' : 'Keep your eyes open.'}</p>
         {paused && <p className="banner" role="alert">Timer paused until your face is found again</p>}
         {!paused && o.milestone && ms - o.milestone.atMs < 3500 && (

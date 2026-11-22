@@ -5,28 +5,34 @@
  *
  * Cue kinds:
  *  - audio:   a sound. Recorded samples (public/assets/dont-blink/audio) or synthesized ones.
- *  - scene:   a PERSISTENT change: the gate (closed / ajar / open) and how dark the screen is.
+ *  - scene:   a PERSISTENT change: how close the Watcher stands (0 = not there .. 4 = at the
+ *             camera) and how dark the corridor is.
  *  - ambient: background drone level until the event ends (0 = silent, 1 = normal).
- *  - visual:  a transient effect: shadows, eyes, the figure, flashes, the face, the crawl, the leap.
+ *  - visual:  a transient action for the 3D camera feed (src/ui/horror3d): flashes, cuts,
+ *             creatures moving, the low-light reveal, the final lunge.
  *
  * Safety: every `flash` cue goes through the Horror Agent's flash limiter (max 3 per second) and is
  * never shown with reduced effects. Every cue ends inside the frame's durationMs (tests check it).
  */
 export type VisualEffect =
-  | 'shadow'   // a tall shape drifts past behind the bars
-  | 'eyes'     // pale eyes open in the dark behind the gate
-  | 'figure'   // something tall stands behind the gate (seen against the flashes)
-  | 'rattle'   // the gate shakes on its hinges
-  | 'flash'    // the lights flash once (limited)
-  | 'blackout' // total darkness
-  | 'face'     // a face at the bars
-  | 'crawl'    // the creature crawls out of the gate toward the screen, fast
-  | 'leap';    // it leaps at the screen: full-screen face
+  | 'flash'      // the lights flash once (limited)
+  | 'blackout'   // the feed goes black
+  | 'glitch'     // the tape tears for a moment
+  | 'jolt'       // the camera is knocked
+  | 'silhouette' // something stands in the middle of the corridor (seen in the flashes)
+  | 'unfold'     // a crouched thing at the end of the corridor slowly stands up
+  | 'cam2'       // the feed cuts to camera 2, high in a corner, looking back at camera 1
+  | 'crawler'    // the crawler comes along the ceiling and drops at the camera
+  | 'lowlight'   // darkness, LOW LIGHT, the exposure creeps up: the Face is right there
+  | 'approach';  // the Face lunges into the lens (climax)
 
 export type SampleId = 'latch' | 'impact' | 'breath' | 'scrape';
-export type SynthId = 'whisper' | 'voice' | 'flatline' | 'wind' | 'scream' | 'screech' | 'creak' | 'clank' | 'scuttle' | 'growl' | 'buzz';
+export type SynthId =
+  | 'whisper' | 'voice' | 'flatline' | 'wind' | 'scream' | 'screech' | 'creak' | 'clank'
+  | 'scuttle' | 'growl' | 'buzz' | 'footsteps' | 'riser' | 'static' | 'tape';
 export type SoundId = SampleId | SynthId;
-export type GateState = 'closed' | 'ajar' | 'open';
+/** 0 = no Watcher, 1 = far end of the corridor ... 4 = right in front of the camera. */
+export type WatcherDistance = 0 | 1 | 2 | 3 | 4;
 
 export interface VisualCue {
   kind: 'visual';
@@ -48,9 +54,9 @@ export interface AmbientCue { kind: 'ambient'; atMs: number; level: number }
 export interface SceneCue {
   kind: 'scene';
   atMs: number;
-  /** The gate never closes again during a run: 'ajar' never replaces 'open'. */
-  gate?: GateState;
-  /** How dark the whole screen is, 0..1. Persists until changed. */
+  /** A distance, or 'closer' (one step, never past 3 outside the climax). */
+  watcher?: WatcherDistance | 'closer';
+  /** How dark the corridor is, 0..1. Persists until changed. */
   dark?: number;
 }
 export type Cue = VisualCue | AudioCue | AmbientCue | SceneCue;
@@ -65,125 +71,158 @@ export const SAMPLE_FILES: Record<SampleId, string> = {
 };
 
 const flash = (atMs: number): VisualCue => ({ kind: 'visual', effect: 'flash', atMs, durationMs: 220, flash: true });
+const v = (effect: VisualEffect, atMs: number, durationMs: number): VisualCue => ({ kind: 'visual', effect, atMs, durationMs });
+const a = (sound: SoundId, atMs: number, durationMs: number, gain: number): AudioCue => ({ kind: 'audio', sound, atMs, durationMs, gain });
 
 export const HORROR_SCRIPTS: Readonly<Record<string, Script>> = {
-  wind: { cues: [
-    { kind: 'audio', sound: 'wind', atMs: 0, durationMs: 5000, gain: 0.7 },
-    { kind: 'ambient', atMs: 0, level: 0.7 },
-  ] },
-  whisper: { cues: [
-    { kind: 'audio', sound: 'whisper', atMs: 0, durationMs: 3500, gain: 0.6 },
-    { kind: 'ambient', atMs: 0, level: 0.5 },
-  ] },
   silence: { cues: [
     { kind: 'ambient', atMs: 0, level: 0 },
   ] },
-  darken: { cues: [
-    { kind: 'scene', atMs: 0, dark: 0.55 },
-    { kind: 'audio', sound: 'wind', atMs: 0, durationMs: 4000, gain: 0.35 },
-  ] },
-  shadow_pass: { cues: [
-    { kind: 'visual', effect: 'shadow', atMs: 0, durationMs: 4000 },
-    { kind: 'audio', sound: 'wind', atMs: 0, durationMs: 4000, gain: 0.35 },
-    { kind: 'audio', sound: 'breath', atMs: 900, durationMs: SAMPLE_MS.breath, gain: 0.7 },
-  ] },
-  breathing: { cues: [
-    { kind: 'audio', sound: 'breath', atMs: 0, durationMs: SAMPLE_MS.breath, gain: 1 },
-    { kind: 'ambient', atMs: 0, level: 0.35 },
-  ] },
-  eyes: { cues: [
-    { kind: 'visual', effect: 'eyes', atMs: 0, durationMs: 3200 },
-    { kind: 'audio', sound: 'whisper', atMs: 300, durationMs: 2800, gain: 0.4 },
-    { kind: 'ambient', atMs: 0, level: 0.4 },
-  ] },
-  distorted_voice: { cues: [
-    { kind: 'audio', sound: 'voice', atMs: 0, durationMs: 3000, gain: 0.55 },
-    { kind: 'ambient', atMs: 0, level: 0.4 },
-  ] },
-  gate_rattle: {
-    cues: [
-      { kind: 'visual', effect: 'rattle', atMs: 0, durationMs: 1800 },
-      { kind: 'audio', sound: 'latch', atMs: 0, durationMs: SAMPLE_MS.latch, gain: 1 },
-      { kind: 'audio', sound: 'clank', atMs: 100, durationMs: 1400, gain: 0.85 },
-      { kind: 'audio', sound: 'impact', atMs: 250, durationMs: SAMPLE_MS.impact, gain: 0.9 },
-    ],
-    reduced: [
-      { kind: 'visual', effect: 'rattle', atMs: 0, durationMs: 1800 },
-      { kind: 'audio', sound: 'latch', atMs: 0, durationMs: SAMPLE_MS.latch, gain: 0.6 },
-      { kind: 'audio', sound: 'clank', atMs: 100, durationMs: 1400, gain: 0.45 },
-    ],
-  },
-  gate_creak: { cues: [
-    { kind: 'audio', sound: 'creak', atMs: 0, durationMs: 4000, gain: 0.85 },
-    { kind: 'scene', atMs: 200, gate: 'ajar' },
+  whisper: { cues: [
+    a('whisper', 0, 3500, 0.6),
     { kind: 'ambient', atMs: 0, level: 0.5 },
   ] },
+  footsteps: { cues: [
+    // Slow steps somewhere in the dark, coming closer... and stopping.
+    a('footsteps', 0, 4500, 0.9),
+    { kind: 'ambient', atMs: 0, level: 0.4 },
+  ] },
+  breathing: { cues: [
+    a('breath', 0, SAMPLE_MS.breath, 1),
+    { kind: 'ambient', atMs: 0, level: 0.3 },
+  ] },
+  darken: { cues: [
+    { kind: 'scene', atMs: 0, dark: 0.55 },
+    a('wind', 0, 4000, 0.3),
+  ] },
+  false_alarm: { cues: [
+    // Everything builds as if something is about to happen, then cuts to silence. Nothing comes.
+    a('riser', 0, 4000, 0.8),
+    { kind: 'ambient', atMs: 0, level: 1.3 },
+    { kind: 'ambient', atMs: 4000, level: 0 },
+  ] },
+  distorted_voice: { cues: [
+    a('voice', 0, 3000, 0.55),
+    { kind: 'ambient', atMs: 0, level: 0.4 },
+  ] },
+  watcher_appears: { cues: [
+    // A tape glitch, and when the picture settles someone is standing at the far end.
+    v('glitch', 0, 350),
+    a('static', 0, 350, 0.35),
+    { kind: 'scene', atMs: 150, watcher: 1 },
+    { kind: 'ambient', atMs: 0, level: 0.6 },
+  ] },
+  watcher_step: {
+    // The feed drops out for a third of a second. When it comes back, it is closer.
+    cues: [
+      v('blackout', 0, 380),
+      { kind: 'scene', atMs: 300, watcher: 'closer' },
+      a('impact', 300, SAMPLE_MS.impact, 0.55),
+      a('static', 300, 250, 0.4),
+    ],
+    reduced: [
+      v('blackout', 0, 380),
+      { kind: 'scene', atMs: 300, watcher: 'closer' },
+      a('static', 300, 250, 0.2),
+    ],
+  },
+  unfold: { cues: [
+    // At the end of the corridor something crouched starts to stand up, joint by joint, too tall.
+    v('unfold', 0, 5000),
+    a('creak', 600, 3000, 0.55),
+    a('growl', 2500, 2000, 0.45),
+    v('blackout', 4600, 400),
+  ] },
+  cam_cut: { cues: [
+    // CAM 2, high in the corner: the crawler is on the ceiling, right above camera 1.
+    a('static', 0, 400, 0.5),
+    v('cam2', 0, 3500),
+    a('tape', 0, 3500, 0.3),
+    a('static', 3150, 350, 0.5),
+  ] },
   flicker: {
-    // The lights die, buzz, and flash three times; something tall stands behind the gate.
+    // The lights die and buzz and flash three times; something stands in the corridor.
     // Flashes at 0.6 s, 1.15 s and 2.1 s: never more than 2 in any second.
     cues: [
       { kind: 'scene', atMs: 0, dark: 0.85 },
-      { kind: 'audio', sound: 'buzz', atMs: 0, durationMs: 3000, gain: 0.55 },
-      { kind: 'visual', effect: 'figure', atMs: 300, durationMs: 2400 },
+      a('buzz', 0, 3000, 0.55),
+      v('silhouette', 300, 2400),
       flash(600), flash(1150), flash(2100),
       { kind: 'scene', atMs: 2800, dark: 0.4 },
     ],
     reduced: [
       { kind: 'scene', atMs: 0, dark: 0.65 },
-      { kind: 'audio', sound: 'buzz', atMs: 0, durationMs: 3000, gain: 0.3 },
-      { kind: 'visual', effect: 'figure', atMs: 300, durationMs: 2400 },
+      a('buzz', 0, 3000, 0.3),
+      v('silhouette', 300, 2400),
       { kind: 'scene', atMs: 2800, dark: 0.4 },
     ],
   },
-  face_flash: {
-    // Blackout, then a face is right there at the bars with a scream.
+  crawler_rush: {
     cues: [
-      { kind: 'ambient', atMs: 0, level: 0 },
-      { kind: 'visual', effect: 'blackout', atMs: 0, durationMs: 450 },
-      { kind: 'visual', effect: 'face', atMs: 400, durationMs: 700 },
-      flash(400),
-      { kind: 'audio', sound: 'screech', atMs: 400, durationMs: 1200, gain: 1 },
-      { kind: 'audio', sound: 'impact', atMs: 400, durationMs: SAMPLE_MS.impact, gain: 0.9 },
+      a('scuttle', 0, 1500, 1),
+      v('crawler', 0, 1800),
+      flash(1450),
+      a('screech', 1450, 1200, 1),
+      a('impact', 1450, SAMPLE_MS.impact, 1),
+      v('jolt', 1450, 400),
+      v('blackout', 1800, 600),
     ],
     reduced: [
-      { kind: 'ambient', atMs: 0, level: 0.3 },
-      { kind: 'visual', effect: 'face', atMs: 400, durationMs: 1200 },
-      { kind: 'audio', sound: 'screech', atMs: 400, durationMs: 1200, gain: 0.35 },
+      a('scuttle', 0, 1500, 0.5),
+      v('crawler', 0, 1800),
+      a('screech', 1450, 1200, 0.35),
+      v('blackout', 1800, 600),
     ],
   },
-  the_crawl: {
-    // Silence and darkness, the latch, the gate bursts open, it crawls out fast and leaps.
+  face_reveal: {
+    // The picture goes black. LOW LIGHT. The exposure creeps up... it has been standing right
+    // there the whole time. Then its mouth opens.
     cues: [
       { kind: 'ambient', atMs: 0, level: 0 },
-      { kind: 'scene', atMs: 0, dark: 0.85 },
-      { kind: 'audio', sound: 'growl', atMs: 0, durationMs: 2400, gain: 0.75 },
-      { kind: 'visual', effect: 'rattle', atMs: 700, durationMs: 450 },
-      { kind: 'audio', sound: 'latch', atMs: 700, durationMs: SAMPLE_MS.latch, gain: 1 },
-      { kind: 'scene', atMs: 1150, gate: 'open' },
-      { kind: 'audio', sound: 'impact', atMs: 1150, durationMs: SAMPLE_MS.impact, gain: 1 },
-      { kind: 'audio', sound: 'creak', atMs: 1150, durationMs: 900, gain: 1 },
-      flash(1150),
-      { kind: 'visual', effect: 'crawl', atMs: 1400, durationMs: 1100 },
-      { kind: 'audio', sound: 'scuttle', atMs: 1400, durationMs: 1100, gain: 1 },
-      flash(1900), // a glimpse of it halfway out (flashes at 1.15, 1.9 and 2.5 s: at most 2 in any second)
-      { kind: 'visual', effect: 'leap', atMs: 2500, durationMs: 1400 },
-      flash(2500),
-      { kind: 'audio', sound: 'scream', atMs: 2500, durationMs: 1800, gain: 1 },
-      { kind: 'audio', sound: 'impact', atMs: 2500, durationMs: SAMPLE_MS.impact, gain: 1 },
-      { kind: 'visual', effect: 'blackout', atMs: 3900, durationMs: 900 },
-      { kind: 'scene', atMs: 4800, dark: 0.45 },
+      v('lowlight', 0, 5400),
+      a('breath', 700, SAMPLE_MS.breath, 0.8),
+      flash(3900),
+      a('scream', 3900, 1300, 1),
+      a('impact', 3900, SAMPLE_MS.impact, 1),
+      v('jolt', 3900, 400),
     ],
     reduced: [
       { kind: 'ambient', atMs: 0, level: 0.3 },
-      { kind: 'scene', atMs: 0, dark: 0.65 },
-      { kind: 'audio', sound: 'latch', atMs: 700, durationMs: SAMPLE_MS.latch, gain: 0.6 },
-      { kind: 'scene', atMs: 1150, gate: 'open' },
-      { kind: 'audio', sound: 'creak', atMs: 1150, durationMs: 900, gain: 0.5 },
-      { kind: 'visual', effect: 'crawl', atMs: 1400, durationMs: 1100 },
-      { kind: 'visual', effect: 'leap', atMs: 2500, durationMs: 1400 },
-      { kind: 'audio', sound: 'scream', atMs: 2500, durationMs: 1800, gain: 0.35 },
-      { kind: 'visual', effect: 'blackout', atMs: 3900, durationMs: 900 },
-      { kind: 'scene', atMs: 4800, dark: 0.45 },
+      v('lowlight', 0, 5400),
+      a('breath', 700, SAMPLE_MS.breath, 0.5),
+      a('scream', 3900, 1300, 0.35),
+    ],
+  },
+  the_approach: {
+    // Darkness. Each flash, the Watcher is closer. Then it is in the lens.
+    // Flashes at 0.6, 1.3, 2.0 and 2.6 s: at most 2 in any second.
+    cues: [
+      { kind: 'ambient', atMs: 0, level: 0 },
+      { kind: 'scene', atMs: 0, dark: 0.9 },
+      a('growl', 0, 2400, 0.6),
+      { kind: 'scene', atMs: 500, watcher: 2 },
+      flash(600),
+      { kind: 'scene', atMs: 1200, watcher: 3 },
+      flash(1300),
+      { kind: 'scene', atMs: 1900, watcher: 4 },
+      flash(2000),
+      v('approach', 2600, 1500),
+      flash(2600),
+      a('scream', 2600, 1800, 1),
+      a('impact', 2600, SAMPLE_MS.impact, 1),
+      v('blackout', 4100, 900),
+      { kind: 'scene', atMs: 5000, watcher: 0, dark: 0.45 },
+    ],
+    reduced: [
+      { kind: 'ambient', atMs: 0, level: 0.3 },
+      { kind: 'scene', atMs: 0, dark: 0.7 },
+      { kind: 'scene', atMs: 500, watcher: 2 },
+      { kind: 'scene', atMs: 1200, watcher: 3 },
+      { kind: 'scene', atMs: 1900, watcher: 4 },
+      v('approach', 2600, 1500),
+      a('scream', 2600, 1800, 0.35),
+      v('blackout', 4100, 900),
+      { kind: 'scene', atMs: 5000, watcher: 0, dark: 0.45 },
     ],
   },
 };

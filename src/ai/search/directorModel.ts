@@ -9,16 +9,18 @@ import { EVENT_FRAMES, type EventFrame } from '../kb/eventFrames';
  *         It is the worst case for the Director, NOT a prediction of what a human will do.
  *
  * State: the player's pressure ("strain", 0..1), which events are cooling down, recent history,
- * the scene (the gate: closed, ajar or open; whether the climax is spent; how long the room still
- * needs to settle) and the score so far. Utility at a leaf = accumulated score. Each round:
+ * the scene (how close the Watcher stands; whether the climax is spent; how long the corridor
+ * still needs to settle) and the score so far. Utility at a leaf = accumulated score. Each round:
  *   + pace fit    : how close pressure ends to the target for the current threat level
  *   + variety     : a different category from last round
  *   + quiet       : waiting right after an event (the room is allowed to settle)
  *   - repetition  : the same event again within the last 6 rounds
  *   - overload    : pressure above 0.9 (unfair: the player cannot respond)
  *   - spent       : using the climax when this participant already had it last attempt
- * An open or ajar gate keeps applying pressure every round, even when the Director waits
- * (presence: the dark doorway is a threat in itself), so waiting is a real option.
+ * A Watcher standing in the corridor keeps applying pressure every round, more the closer it is,
+ * even when the Director waits (presence: it is a threat just by being there), so waiting is a
+ * real option. A jumpscare leaves lasting dread (the corridor is never trusted again), and the
+ * approach leaves more: they press every round for the rest of the run, like a close Watcher.
  *
  * ALL NUMBERS ARE DESIGN ASSUMPTIONS, not measurements.
  */
@@ -40,8 +42,10 @@ export interface ModelParams {
   habituation: number;
   overloadAt: number;
   rewards: { variety: number; repetition: number; overload: number; quiet: number };
-  /** Pressure per round from the gate standing ajar or open. */
-  presence: { ajar: number; open: number };
+  /** Pressure per round from the Watcher, by distance (index 0 = not there .. 3 = close). */
+  presence: readonly number[];
+  /** Lasting pressure per round once a scare, or the climax, has happened this run. */
+  dread: { afterScare: number; afterClimax: number };
   /** How many past rounds count for the repetition penalty. */
   memoryRounds: number;
 }
@@ -56,7 +60,8 @@ export const DEFAULT_PARAMS: ModelParams = {
   habituation: 0.7,
   overloadAt: 0.9,
   rewards: { variety: 0.2, repetition: 0.5, overload: 1.5, quiet: 0.35 },
-  presence: { ajar: 0.05, open: 0.09 },
+  presence: [0, 0.05, 0.08, 0.11],
+  dread: { afterScare: 0.06, afterClimax: 0.09 },
   memoryRounds: 6,
 };
 
@@ -81,7 +86,9 @@ export interface DState {
   lastCategory: string;
   /** The Director's move awaiting the player's response, or null. */
   pending: string | null;
-  gate: 'closed' | 'ajar' | 'open';
+  watcher: number;
+  /** 0 = nothing yet, 1 = a scare has happened, 2 = the climax has happened. */
+  dread: 0 | 1 | 2;
   climaxSpent: boolean;
   /** Rounds of quiet still needed before the next event (room settling). */
   settle: number;
@@ -98,8 +105,8 @@ export interface RootInput {
   executedAgoMs: Readonly<Record<string, number>>;
   recent?: string[];
   lastCategory?: string;
-  /** The gate, from the Knowledge Base. */
-  gate?: 'closed' | 'ajar' | 'open';
+  /** The Watcher's distance, from the Knowledge Base. */
+  watcher?: number;
   climaxSpent?: boolean;
   /** Penalty for the climax this run (this participant had it on their last attempt). */
   climaxPenalty?: number;
@@ -125,7 +132,8 @@ export class DirectorModel implements AdversarialGame<DState, string> {
       recent: [...(this.input.recent ?? [])].slice(-this.params.memoryRounds),
       lastCategory: this.input.lastCategory ?? 'none',
       pending: null,
-      gate: this.input.gate ?? 'closed',
+      watcher: this.input.watcher ?? 0,
+      dread: this.input.climaxSpent ? 2 : this.frames.some((f) => f.family === 'scare' && this.input.executedAgoMs[f.id] !== undefined) ? 1 : 0,
       climaxSpent: this.input.climaxSpent ?? false,
       settle: 0,
     };
@@ -156,8 +164,9 @@ export class DirectorModel implements AdversarialGame<DState, string> {
 
   /** The same scene rules as the Knowledge Base, applied inside the search tree. */
   private sceneAllows(s: DState, f: EventFrame): boolean {
-    if (f.family === 'gate') return s.gate !== 'open' && (f.id !== 'gate_creak' || s.gate === 'closed');
-    if (f.family === 'climax') return !s.climaxSpent;
+    if (f.id === 'watcher_appears') return s.watcher === 0;
+    if (f.id === 'watcher_step') return s.watcher >= 1 && s.watcher < 3;
+    if (f.family === 'climax') return !s.climaxSpent && s.watcher >= 2;
     return true;
   }
 
@@ -178,9 +187,11 @@ export class DirectorModel implements AdversarialGame<DState, string> {
       effect = frame.baseStrain * p.gain * this.input.sensitivity * habit * (response ? dampening(response, frame) : 1);
     }
     const shed = p.recovery + (frame ? 0 : p.waitRecovery);
-    // An ajar or open gate keeps pressing on the player, every round.
-    const gateAfter = this.gateAfter(s, frame);
-    const presence = gateAfter === 'closed' ? 0 : p.presence[gateAfter] * this.input.sensitivity;
+    // A Watcher in the corridor keeps pressing on the player, every round.
+    const w = this.watcherAfter(s, frame);
+    const dread = this.dreadAfter(s, frame);
+    const lasting = dread === 2 ? p.dread.afterClimax : dread === 1 ? p.dread.afterScare : 0;
+    const presence = Math.max(p.presence[Math.min(w, p.presence.length - 1)] ?? 0, lasting) * this.input.sensitivity;
     const strain = clamp01(s.strain - shed + effect + presence + (response ? RESPONSE_COST[response] : 0));
     const target = p.targetByRank[Math.max(0, Math.min(p.targetByRank.length - 1, this.input.threatRank))]!;
     const pace = Math.max(-1, 1 - 2 * Math.abs(strain - target));
@@ -210,15 +221,22 @@ export class DirectorModel implements AdversarialGame<DState, string> {
     };
   }
 
-  private gateAfter(s: DState, frame: EventFrame | undefined): DState['gate'] {
-    if (frame?.family === 'climax') return 'open';
-    if (frame?.id === 'gate_creak' && s.gate === 'closed') return 'ajar';
-    return s.gate;
+  private watcherAfter(s: DState, frame: EventFrame | undefined): number {
+    if (frame?.family === 'climax') return 0;           // it reached the lens; it is gone afterwards
+    if (frame?.id === 'watcher_appears') return Math.max(1, s.watcher);
+    if (frame?.id === 'watcher_step') return Math.min(3, s.watcher + 1);
+    return s.watcher;
   }
 
-  private nextScene(s: DState, frame: EventFrame | undefined): Pick<DState, 'gate' | 'climaxSpent' | 'settle'> {
+  private dreadAfter(s: DState, frame: EventFrame | undefined): DState['dread'] {
+    if (frame?.family === 'climax') return 2;
+    if (frame?.family === 'scare') return s.dread === 2 ? 2 : 1;
+    return s.dread;
+  }
+
+  private nextScene(s: DState, frame: EventFrame | undefined): Pick<DState, 'watcher' | 'dread' | 'climaxSpent' | 'settle'> {
     const settle = frame ? Math.ceil((frame.durationMs + frame.settleMs) / this.params.roundMs) - 1 : Math.max(0, s.settle - 1);
-    return { gate: this.gateAfter(s, frame), climaxSpent: s.climaxSpent || frame?.family === 'climax', settle };
+    return { watcher: this.watcherAfter(s, frame), dread: this.dreadAfter(s, frame), climaxSpent: s.climaxSpent || frame?.family === 'climax', settle };
   }
 
   /** Rounds still blocked at the NEXT decision after playing f now (it ran one round ago by then). */

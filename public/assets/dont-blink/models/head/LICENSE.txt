@@ -1,0 +1,7 @@
+Infinite, 3D Head Scan by Lee Perry-Smith is licensed under a Creative Commons Attribution 3.0
+Unported License (https://creativecommons.org/licenses/by/3.0/). Based on a work at www.triplegangers.com.
+Permissions beyond the scope of this license may be available at http://www.ir-ltd.net/
+
+Files obtained from the three.js examples (examples/models/gltf/LeePerrySmith).
+Changes made in DON'T BLINK: the mesh is deformed at runtime (stretched jaw, sunken eyes) and
+re-lit with a custom shader; the texture is desaturated in the shader.

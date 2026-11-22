@@ -16,7 +16,7 @@ The Game Director (Phase 5) *proposes* an event, the Orchestrator approves it (P
 
 - `src/ai/kb/eventFrames.ts`: what an event *is* (category, intensity, strain, duration, cooldown, minimum threat). Shared with the Knowledge Base and Director.
 - `src/agents/horror/horrorLibrary.ts`: how an event *plays*: a script of timed cues (`audio`, `scene`, `ambient`, `visual`), with an optional gentler script for reduced effects.
-- **Phase 8.6 update:** the event set is now the gate (see `horror-design.md`); the Phase 6 events described elsewhere in this file were replaced. The agent also owns the persistent scene state (the gate and the darkness).
+- **Phase 10 update:** the event set is now the corridor camera feed with three creatures (see `horror-design.md`); the Phase 6 and 8.6 events described elsewhere in this file were replaced. The agent also moves the Watcher one step closer on a near-blink (EYES_CLOSED_CANDIDATE), at most every 6 s, never during an event, never past distance 3. The agent also owns the persistent scene state (the gate and the darkness).
 - Adding an event = one frame + one script. Tests check that every frame has a script and that every cue ends inside the frame's duration, so what the Director reasons about matches what the player experiences.
 
 ## Safety rules (the agent does not trust the selector blindly)
@@ -35,7 +35,7 @@ Integration test (`tests/directorAgent.test.ts`): Director + Knowledge Agent + H
 
 ## Sound
 
-Phase 8.6: a synthesized drone bed, recorded samples for the gate's metal and the breathing, and synthesized wind, creak, clank, buzz, scuttle, growl, screech and scream (see `horror-design.md`). A compressor at the end of the chain caps the peak, on top of the volume cap in config. Browsers only allow sound after a click or key press; the app unlocks audio on the first one.
+Phase 8.6/10: a synthesized drone bed, recorded samples for metal impacts and the breathing, and synthesized wind, creak, clank, buzz, scuttle, growl, screech and scream (see `horror-design.md`). A compressor at the end of the chain caps the peak, on top of the volume cap in config. Browsers only allow sound after a click or key press; the app unlocks audio on the first one.
 
 ## Operator preview
 

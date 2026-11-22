@@ -11,8 +11,8 @@ export interface PlanInput {
   executedAgoMs: Readonly<Record<string, number>>;
   recent?: string[];
   lastCategory?: string;
-  /** The gate (from the Knowledge Base) and the cross-attempt penalty for the climax. */
-  gate?: 'closed' | 'ajar' | 'open';
+  /** The Watcher's distance (from the Knowledge Base) and the cross-attempt penalty for the climax. */
+  watcher?: number;
   climaxSpent?: boolean;
   climaxPenalty?: number;
   rng: () => number;
@@ -53,7 +53,7 @@ export function planDecision(inp: PlanInput): PlanResult {
     availableNow: new Set(inp.availableNow),
     executedAgoMs: inp.executedAgoMs,
     recent: inp.recent, lastCategory: inp.lastCategory,
-    gate: inp.gate, climaxSpent: inp.climaxSpent, climaxPenalty: inp.climaxPenalty,
+    watcher: inp.watcher, climaxSpent: inp.climaxSpent, climaxPenalty: inp.climaxPenalty,
   };
   const model = new DirectorModel(rootInput, params, frames);
   const root = model.initial();

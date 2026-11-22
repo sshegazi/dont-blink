@@ -54,7 +54,7 @@ The console is drawn into a separate browser window by the **same page** (a Reac
 - The main window must not be completely covered by the console window: browsers throttle a window that is fully hidden, which would slow the timer display and the Director's ticks. Put the console on the other monitor.
 - The browser must allow pop-ups for the page. If it blocks the window, Admin Mode says so.
 - The window has two tabs: AI Control Center and Admin Mode (behind the same PIN).
-- The Live run preview in the console shows the gate and the scene state. The full-screen effects (darkness, flashes, the crawler, the leap) are drawn only over the player's own window, so they do not cover the console.
+- The Live run preview in the console shows the camera feed and the scene state. The full-screen effects (darkness, flashes, the scares that fill the screen) are drawn only over the player's own window, so they do not cover the console.
 - **The camera stays with the player's screen.** The camera element lives in the main window, and the console deliberately does not claim it. A check in a real browser opens the console in the middle of a run and verifies the camera element is still in the player's page afterwards (and, after the Phase 8.6 merge, that the camera panel still holds it).
 
 ## Operator cancel and the run record
