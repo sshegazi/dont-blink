@@ -5,7 +5,7 @@ The player stares at a night-vision security feed of a corridor deep in a facili
 
 Everything runs locally on one laptop: no cloud backend, no external AI API, and no webcam frames are ever stored.
 
-> **Status:** Horror overhaul (live 3D night-vision camera feed, three creatures; layout unchanged) delivered on top of Phase 10. Phase 10 (demo mode with a simulated participant) delivered, TESTCOUNT tests passing. Phases 0–10 done; the final documents remain. Real-camera, exhibition-display and speaker checks are still to be done on the exhibition laptop. See [Roadmap](#roadmap).
+> **Status:** Horror overhaul (live 3D night-vision camera feed, three creatures; layout unchanged) delivered on top of Phase 10. Phase 10 (demo mode with a simulated participant) delivered, 358 tests passing. Phases 0–10 done; the final documents remain. Real-camera, exhibition-display and speaker checks are still to be done on the exhibition laptop. See [Roadmap](#roadmap).
 
 ## AI course topics implemented
 
