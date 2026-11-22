@@ -48,13 +48,11 @@ export interface Settings {
     /** Camera feed silent this long during a run = frozen feed, treated like tracking loss. */
     stallMs: number;
   };
-  glass: {
-    /** After a sighting, contact must wait this long (no snapping between poses). */
-    noSnapMs: number;
-    /** Close contact needs tracking to have been stable this long. */
+  climax: {
+    /** The climax (the crawl) needs tracking to have been stable this long. */
     stableTrackingMs: number;
-    /** Director penalty on close contact for a participant who had it on their previous attempt. */
-    closePenalty: number;
+    /** Director penalty on the climax for a participant who had it on their previous attempt. */
+    repeatPenalty: number;
   };
   admin: { pin: string; testingMode: boolean };
 }
@@ -73,7 +71,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ] },
   director: { roundMs: 4000, firstDecisionMs: 3000, depthRounds: 3, epsilon: 0.2 },
   orchestrator: { settleMs: 3000, recoveryMs: 3000, stallMs: 1500 },
-  glass: { noSnapMs: 8000, stableTrackingMs: 10_000, closePenalty: 0.6 },
+  climax: { stableTrackingMs: 10_000, repeatPenalty: 0.6 },
   admin: { pin: '1234', testingMode: false },
 };
 

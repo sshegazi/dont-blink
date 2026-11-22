@@ -11,10 +11,10 @@ export interface PlanInput {
   executedAgoMs: Readonly<Record<string, number>>;
   recent?: string[];
   lastCategory?: string;
-  /** Glass-room scene (from the Knowledge Base) and the cross-attempt penalty for close contact. */
-  pane?: 'empty' | 'listening' | 'contact';
-  closeSpent?: boolean;
-  closePenalty?: number;
+  /** The gate (from the Knowledge Base) and the cross-attempt penalty for the climax. */
+  gate?: 'closed' | 'ajar' | 'open';
+  climaxSpent?: boolean;
+  climaxPenalty?: number;
   rng: () => number;
   /** Root actions within epsilon of the best are sampled uniformly (unpredictability). */
   epsilon?: number;
@@ -53,7 +53,7 @@ export function planDecision(inp: PlanInput): PlanResult {
     availableNow: new Set(inp.availableNow),
     executedAgoMs: inp.executedAgoMs,
     recent: inp.recent, lastCategory: inp.lastCategory,
-    pane: inp.pane, closeSpent: inp.closeSpent, closePenalty: inp.closePenalty,
+    gate: inp.gate, climaxSpent: inp.climaxSpent, climaxPenalty: inp.climaxPenalty,
   };
   const model = new DirectorModel(rootInput, params, frames);
   const root = model.initial();

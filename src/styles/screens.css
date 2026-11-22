@@ -183,3 +183,7 @@
   background: var(--void); border: 1px solid var(--moss); font-size: 0.8rem; color: var(--bone); white-space: nowrap; }
 .sc-tip b { color: var(--bone); }
 .sc-table summary { cursor: pointer; color: var(--dim); font-size: 0.8rem; }
+
+/* ---------- Phase 8.6: gate in the arena ---------- */
+.arena .arena-msg { position: relative; z-index: 4; }
+.gate-preview { max-width: 760px; min-height: 360px; padding: 1rem; margin-bottom: 1rem; }

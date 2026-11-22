@@ -66,7 +66,7 @@ export function HorrorPanel() {
         </tbody>
       </table>
       <p className="muted">
-        Preview plays an event in the Live run room above, so an operator can check it by eye and ear (the room is
+        Preview plays an event in the Live run gate view above (screen-wide effects show over this page), so an operator can check it by eye and ear (the scene is
         restored afterwards). It is disabled during a run and never sent to the Knowledge Base or the Director.
         Click anywhere first so the browser allows sound. Tick "reduce effects" to preview the gentler versions.
       </p>

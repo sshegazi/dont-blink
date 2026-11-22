@@ -16,7 +16,7 @@ function seeded(seed: number) {
   return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-function rig(k: KnowledgeInputs = { threatRank: 0, available: ['caster', 'whisper', 'silence'], executedAgoMs: {} }) {
+function rig(k: KnowledgeInputs = { threatRank: 0, available: ['shadow_pass', 'whisper', 'silence'], executedAgoMs: {} }) {
   const clock = new FakeClock();
   const bus = new EventBus(() => 0);
   let survival = 0;
@@ -68,7 +68,7 @@ describe('Director choices', () => {
     const r = rig(); r.start();
     for (let i = 0; i < 60; i++) r.advance(4_000);
     expect(r.decisions.length).toBeGreaterThan(50);
-    for (const d of r.decisions) expect(['caster', 'whisper', 'silence', WAIT]).toContain(d.choice);
+    for (const d of r.decisions) expect(['shadow_pass', 'whisper', 'silence', WAIT]).toContain(d.choice);
   });
   it('proposes nothing for WAIT', () => {
     const r = rig({ threatRank: 0, available: [], executedAgoMs: {} }); r.start();
@@ -193,10 +193,10 @@ describe('Director + Knowledge + Coordinator + Horror together (real inference, 
       expect([...rejected.values()], `seed ${seed}`).toEqual([]);
     }
   });
-  it('pressure escalates over the run: event strength plus the presence of the Hollow in the pane', () => {
-    // In the glass room, escalation comes from what STAYS (a Hollow in the pane presses every round),
-    // so late events can be lighter while total pressure is higher.
-    const presence = { empty: 0, listening: DEFAULT_PARAMS.presence.listening, contact: DEFAULT_PARAMS.presence.contact };
+  it('pressure escalates over the run: event strength plus an ajar or open gate', () => {
+    // Escalation comes partly from what STAYS (an open gate presses every round), so late events can
+    // be lighter while total pressure is higher.
+    const presence = { closed: 0, ajar: DEFAULT_PARAMS.presence.ajar, open: DEFAULT_PARAMS.presence.open };
     for (const seed of [11, 12, 13]) {
       const w = world(seed);
       const perRound: { at: number; p: number }[] = [];
@@ -204,7 +204,7 @@ describe('Director + Knowledge + Coordinator + Horror together (real inference, 
       w.bus.on('HORROR_EVENT_STARTED', (e) => { roundStrain += EVENT_FRAMES.find((f) => f.id === e.eventId)!.baseStrain; });
       for (let t = 0; t < 240_000; t += 250) {
         w.step();
-        if (w.now() % 4000 === 0) { perRound.push({ at: w.now(), p: roundStrain + presence[w.horror.getSnapshot().scene.pane] }); roundStrain = 0; }
+        if (w.now() % 4000 === 0) { perRound.push({ at: w.now(), p: roundStrain + presence[w.horror.getSnapshot().scene.gate] }); roundStrain = 0; }
       }
       const mean = (xs: number[]) => xs.reduce((x, y) => x + y, 0) / xs.length;
       const early = mean(perRound.filter((r) => r.at <= 30_000).map((r) => r.p));
