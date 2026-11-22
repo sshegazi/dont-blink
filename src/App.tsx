@@ -16,6 +16,7 @@ import { KnowledgePanel } from './ui/controlCenter/KnowledgePanel';
 import { DirectorPanel } from './ui/controlCenter/DirectorPanel';
 import { HorrorPanel } from './ui/controlCenter/HorrorPanel';
 import { OrchestratorPanel } from './ui/controlCenter/OrchestratorPanel';
+import { PerformancePanel } from './ui/controlCenter/PerformancePanel';
 import { HorrorLayer } from './ui/components/HorrorLayer';
 
 /** Tiny hash router: "#/control" opens the AI Control Center, anything else is the player view. */
@@ -56,7 +57,9 @@ function ControlCenterView() {
       <KnowledgePanel />
       <h2 className="cc-section">Horror Agent: execution and safety</h2>
       <HorrorPanel />
-      <p className="muted">Performance and the demo simulation arrive in later phases.</p>
+      <h2 className="cc-section">Performance Agent: results and the player-performance model</h2>
+      <PerformancePanel />
+      <p className="muted">Admin Mode and the demo simulation arrive in later phases.</p>
     </main>
   );
 }

@@ -5,6 +5,8 @@ import { DirectorAgent } from './agents/director/directorAgent';
 import { HorrorAgent } from './agents/horror/horrorAgent';
 import { createAudio } from './agents/horror/webAudioEngine';
 import { Orchestrator } from './orchestrator/orchestrator';
+import { PerformanceAgent } from './agents/performance/performanceAgent';
+import { openResultStore } from './agents/performance/resultStore';
 
 /**
  * Wires the agents to the game once for the whole app.
@@ -27,6 +29,8 @@ export const horror = new HorrorAgent(game.bus, {
   effects: () => ({ reduced: game.getSnapshot().reducedEffects || prefersReducedMotion() }),
 });
 export const orchestrator = new Orchestrator(game, vision);
+/** Stores results on this laptop (IndexedDB) and models how long subjects last. */
+export const performanceAgent = new PerformanceAgent(game.bus, openResultStore());
 
 // Agent registry: read-only probes the Orchestrator uses for the live status shown on screen.
 const running = () => game.getSnapshot().phase === 'ACTIVE';
@@ -69,8 +73,14 @@ orchestrator.register({
   },
 });
 orchestrator.register({
-  name: 'Performance', role: 'Leaderboard and personal bests',
-  status: () => ({ state: 'offline', detail: 'arrives in phase 8' }),
+  name: 'Performance', role: 'Stores results; leaderboard, personal bests, survival model',
+  status: () => {
+    const p = performanceAgent.getSnapshot();
+    if (!p.ready) return { state: 'busy', detail: 'loading results' };
+    if (p.error) return { state: 'fault', detail: p.error };
+    if (p.saving) return { state: 'busy', detail: 'saving result' };
+    return { state: 'online', detail: `${p.summary.runs} results (${p.storage === 'indexeddb' ? 'IndexedDB' : 'memory only'})` };
+  },
 });
 
 window.setInterval(() => { knowledge.tick(); director.tick(); }, 250);

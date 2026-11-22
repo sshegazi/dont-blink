@@ -7,11 +7,14 @@ import { CameraPanel } from '../components/CameraPanel';
 import { Leaderboard } from '../components/Leaderboard';
 import { useGame } from '../hooks/useGame';
 import { useOrchestrator } from '../hooks/useOrchestrator';
+import { usePerformance } from '../hooks/usePerformance';
+import { outlasting, nextToBeat, participantKey } from '../../agents/performance/stats';
 
 const LEVELS: ThreatLevel[] = ['CALM', 'UNEASY', 'DANGER', 'CRITICAL'];
 
 export function Game() {
-  const { paused } = useGame(game);
+  const { paused, participant } = useGame(game);
+  const perf = usePerformance();
   const o = useOrchestrator();
   const ms = useElapsed(game, true);
   const threat = threatForSurvival(ms);
@@ -37,6 +40,7 @@ export function Game() {
         <section className="panel" aria-label="Survival time">
           <h2 className="panel-title">Survival time</h2>
           <p className="timer">{formatTime(ms)}</p>
+          <LiveStanding ms={ms} sorted={perf.sortedTimes} next={nextToBeat(perf.board, ms, participantKey(participant))} />
         </section>
         <section className="panel" aria-label="Threat level">
           <h2 className="panel-title">Threat level: {threat.toLowerCase()}</h2>
@@ -52,11 +56,23 @@ export function Game() {
             ))}
           </ul>
         </section>
-        <Leaderboard />
+        <Leaderboard highlight={participant.trim() || 'Anonymous'} />
         {import.meta.env.DEV && (
           <button className="btn btn-quiet" onClick={() => game.eliminate()}>Simulate blink (dev only)</button>
         )}
       </aside>
     </main>
+  );
+}
+
+/** Live comparison with every stored attempt (the Performance Agent's model, read each frame). */
+function LiveStanding({ ms, sorted, next }: { ms: number; sorted: number[]; next: { name: string; bestMs: number } | null }) {
+  const share = outlasting(sorted, ms);
+  if (share === null) return <p className="live-standing muted">First subject: you are setting the record.</p>;
+  return (
+    <p className="live-standing">
+      Ahead of <b>{Math.round(share * 100)}%</b> of attempts
+      {next ? <span>Next to beat: {next.name} {formatTime(next.bestMs)}</span> : <span className="ok">You hold the record</span>}
+    </p>
   );
 }

@@ -30,7 +30,8 @@ Repo: github.com/sshegazi/dont-blink (private). Workflow: Claude gives complete 
 - Phase 5 Director: done and confirmed (Minimax + Alpha-Beta with ordering and epsilon-window sampling, HMM belief, Control Center panel). See docs/search-and-planning.md
 - Welcome screen fits short windows (sign size limited by viewport height)
 - Phase 6 Horror Agent: delivered (event scripts as data, synthesized Web Audio, flash limiter, reduced-effects variants, tracking-loss freeze, Control Center panel with previews); 160 tests pass; confirmed. See docs/horror-agent.md
-- Phase 7 Orchestrator: delivered (Director proposes / Coordinator approves or vetoes with 5 policies, camera-feed watchdog, session lifecycle and run report, milestones, agent registry, Control Center panel); 182 tests pass; waiting for my confirmation. See docs/orchestrator.md
-- Next: Phase 8 Performance Agent (stores RunReports, leaderboard, personal best)
+- Phase 7 Orchestrator: delivered (Director proposes / Coordinator approves or vetoes with 5 policies, camera-feed watchdog, session lifecycle and run report, milestones, agent registry, Control Center panel); 182 tests pass. See docs/orchestrator.md
+- Phase 8 Performance Agent: delivered (IndexedDB results with only name/time/timestamp/session id, best-per-participant leaderboard, rank, personal best, percentile, live 'ahead of X%' and 'next to beat', survival curve S(t) as the player-performance model, Control Center panel); 202 tests pass; waiting for my confirmation. See docs/performance-agent.md
+- Next: Phase 9 (Admin Mode: PIN, search, CSV/JSON export, thresholds, volume, testing mode)
 - Construct KnowledgeAgent BEFORE Orchestrator in src/runtime.ts (it must see the blink first); Director is created after the Knowledge Agent
 - Director decides on survival time, so it freezes when tracking is lost; it only selects events, never touches blink handling
