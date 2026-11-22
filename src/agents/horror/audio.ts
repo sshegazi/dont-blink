@@ -13,6 +13,10 @@ export interface AudioOutput {
   setMaster(volume: number): void;
   /** Browsers block sound until the user interacts with the page; call from a click or key press. */
   unlock(): void;
+  /** Loads the recorded samples and the room tone. Resolves when done (or when loading failed). */
+  preload(): Promise<void>;
+  /** 'ready' once samples are decoded; 'fallback' if they could not be loaded (synthesized only). */
+  readonly status: 'loading' | 'ready' | 'fallback';
 }
 
 /** Silent stand-in: used when the browser has no Web Audio (and in jsdom). */
@@ -21,4 +25,6 @@ export class NullAudio implements AudioOutput {
   setAmbient(): void {}
   setMaster(): void {}
   unlock(): void {}
+  readonly status = 'fallback' as const;
+  preload(): Promise<void> { return Promise.resolve(); }
 }

@@ -1,12 +1,18 @@
-import type { SoundId } from './horrorLibrary';
+import { SAMPLE_FILES, isSample, type SampleId, type SoundId } from './horrorLibrary';
 import { NullAudio, type AudioOutput } from './audio';
 
 /**
- * Every sound in the game is synthesized here from oscillators and noise, so there are no audio
- * files to license or load. A compressor at the end of the chain acts as a limiter: even the
- * jumpscare cannot exceed a fixed peak, on top of the master volume cap in config.
+ * Sound for the game. Signal flow (as the glass-encounter brief asks):
  *
- * Not unit-tested (jsdom has no Web Audio). It is checked by ear: see docs/horror-agent.md.
+ *   room tone (looping sample) ──▶ ambient gain ──┐
+ *   one-shot samples + synth   ──▶ effects gain ──┼──▶ master ──▶ limiter ──▶ speakers
+ *
+ * The glass-room sounds are recorded samples made for this project (public/assets/dont-blink/glass/
+ * audio), played at unity gain. Whisper, distorted voice and the flatline are synthesized. If the
+ * samples cannot be loaded, a synthesized drone replaces the room tone and sample cues are skipped.
+ * The compressor at the end acts as a limiter on top of the master volume cap in config.
+ *
+ * Not unit-tested (jsdom has no Web Audio). It is checked by ear: see docs/glass-encounter.md.
  */
 export function createAudio(): AudioOutput {
   const Ctor: typeof AudioContext | undefined =
@@ -21,12 +27,21 @@ export function createAudio(): AudioOutput {
   }
 }
 
-const AMBIENT_NORMAL = 0.18;
+/** Drone fallback level at ambient 1. The room tone itself plays at unity gain. */
+const DRONE_NORMAL = 0.18;
+const BASE = `${import.meta.env?.BASE_URL ?? '/'}assets/dont-blink/glass/audio/`;
 
 class WebAudioEngine implements AudioOutput {
   private master: GainNode;
   private ambient: GainNode;
+  private effects: GainNode;
   private noise: AudioBuffer;
+  private samples = new Map<SampleId, AudioBuffer>();
+  private loading: Promise<void> | null = null;
+  private droneGain: GainNode | null = null;
+  private roomTone: AudioBufferSourceNode | null = null;
+  private ambientLevel = 0;
+  status: 'loading' | 'ready' | 'fallback' = 'loading';
 
   constructor(private ctx: AudioContext) {
     const limiter = ctx.createDynamicsCompressor();
@@ -48,7 +63,36 @@ class WebAudioEngine implements AudioOutput {
     this.ambient = ctx.createGain();
     this.ambient.gain.value = 0;
     this.ambient.connect(this.master);
-    this.startDrone();
+    this.effects = ctx.createGain();
+    this.effects.gain.value = 1;
+    this.effects.connect(this.master);
+  }
+
+  preload(): Promise<void> {
+    this.loading ??= (async () => {
+      try {
+        const load = async (file: string) => {
+          const res = await fetch(BASE + file);
+          if (!res.ok) throw new Error(`${file}: HTTP ${res.status}`);
+          return this.ctx.decodeAudioData(await res.arrayBuffer());
+        };
+        const ids = Object.keys(SAMPLE_FILES) as SampleId[];
+        const [room, ...buffers] = await Promise.all([load('room-tone.wav'), ...ids.map((id) => load(SAMPLE_FILES[id]))]);
+        ids.forEach((id, i) => this.samples.set(id, buffers[i]!));
+        const src = this.ctx.createBufferSource();
+        src.buffer = room!;
+        src.loop = true; // 18 s seamless loop: the only loop in the room
+        src.connect(this.ambient);
+        src.start();
+        this.roomTone = src;
+        this.status = 'ready';
+      } catch {
+        this.status = 'fallback';
+        this.startDrone();
+      }
+      this.setAmbient(this.ambientLevel);
+    })();
+    return this.loading;
   }
 
   unlock(): void {
@@ -60,7 +104,9 @@ class WebAudioEngine implements AudioOutput {
   }
 
   setAmbient(level: number): void {
-    this.ambient.gain.setTargetAtTime(Math.max(0, level) * AMBIENT_NORMAL, this.ctx.currentTime, 0.4);
+    this.ambientLevel = Math.max(0, level);
+    const scale = this.roomTone ? 1 : DRONE_NORMAL;
+    this.ambient.gain.setTargetAtTime(this.ambientLevel * scale, this.ctx.currentTime, 0.4);
   }
 
   play(sound: SoundId, gain: number, durationMs: number): () => void {
@@ -68,18 +114,20 @@ class WebAudioEngine implements AudioOutput {
     const dur = durationMs / 1000;
     const out = this.ctx.createGain();
     out.gain.value = 0;
-    out.connect(this.master);
+    out.connect(this.effects);
     const sources: AudioScheduledSourceNode[] = [];
     const add = <T extends AudioScheduledSourceNode>(s: T): T => { sources.push(s); return s; };
 
-    switch (sound) {
+    if (isSample(sound)) {
+      const buf = this.samples.get(sound);
+      if (!buf) return () => {}; // samples not loaded: skip rather than play something wrong
+      const src = add(this.ctx.createBufferSource());
+      src.buffer = buf;
+      src.connect(out);
+      out.gain.setValueAtTime(gain, t);
+    } else switch (sound) {
       case 'whisper': this.whisper(out, add, t, dur, gain); break;
-      case 'static': this.staticNoise(out, add, t, dur, gain); break;
       case 'voice': this.voice(out, add, t, dur, gain); break;
-      case 'stinger': this.stinger(out, add, t, dur, gain); break;
-      case 'thump': this.thump(out, add, t, dur, gain); break;
-      case 'alarm': this.alarm(out, add, t, dur, gain); break;
-      case 'error_beep': this.errorBeep(out, add, t, dur, gain); break;
       case 'flatline': this.flatline(out, add, t, dur, gain); break;
     }
     sources.forEach((s) => s.start(t));
@@ -122,12 +170,15 @@ class WebAudioEngine implements AudioOutput {
     p.linearRampToValueAtTime(0, t + dur);
   }
 
-  /** Low, slowly beating drone under the whole run. Always running; its gain is the ambient level. */
+  /** Fallback when the room tone cannot be loaded: a low, slowly beating drone. */
   private startDrone(): void {
+    if (this.droneGain) return;
+    this.droneGain = this.ctx.createGain();
+    this.droneGain.connect(this.ambient);
     const lp = this.ctx.createBiquadFilter();
     lp.type = 'lowpass';
     lp.frequency.value = 220;
-    lp.connect(this.ambient);
+    lp.connect(this.droneGain);
     [41.2, 41.7, 61.8].forEach((f, i) => {
       const o = this.osc(i === 2 ? 'triangle' : 'sawtooth', f);
       const g = this.ctx.createGain();
@@ -169,16 +220,6 @@ class WebAudioEngine implements AudioOutput {
     this.env(out.gain, t, dur, gain, 0.4, 0.8);
   }
 
-  private staticNoise(out: GainNode, add: <T extends AudioScheduledSourceNode>(s: T) => T, t: number, dur: number, gain: number) {
-    const n = add(this.noiseSource());
-    const hp = this.ctx.createBiquadFilter();
-    hp.type = 'highpass';
-    hp.frequency.value = 900;
-    const crackle = this.ctx.createGain();
-    for (let k = 0; k < dur; k += 0.05) crackle.gain.setValueAtTime(0.5 + Math.random() * 0.5, t + k);
-    n.connect(hp).connect(crackle).connect(out);
-    this.env(out.gain, t, dur, gain, 0.02, 0.15);
-  }
 
   private voice(out: GainNode, add: <T extends AudioScheduledSourceNode>(s: T) => T, t: number, dur: number, gain: number) {
     const src = add(this.osc('sawtooth', 120));
@@ -209,59 +250,10 @@ class WebAudioEngine implements AudioOutput {
     this.env(out.gain, t, dur, gain, 0.1, 0.5);
   }
 
-  private stinger(out: GainNode, add: <T extends AudioScheduledSourceNode>(s: T) => T, t: number, dur: number, gain: number) {
-    // Dissonant cluster + noise burst + a falling sub-bass hit, all with a fast attack.
-    [233, 247, 311, 466, 494].forEach((f) => {
-      const o = add(this.osc('sawtooth', f));
-      o.frequency.setValueAtTime(f, t);
-      o.frequency.exponentialRampToValueAtTime(f * 0.8, t + dur);
-      const g = this.ctx.createGain();
-      g.gain.value = 0.18;
-      o.connect(g).connect(out);
-    });
-    const n = add(this.noiseSource());
-    const ng = this.ctx.createGain();
-    ng.gain.setValueAtTime(0.6, t);
-    ng.gain.exponentialRampToValueAtTime(0.01, t + 0.5);
-    n.connect(ng).connect(out);
-    this.thumpInto(out, add, t, 0.9);
-    out.gain.setValueAtTime(0, t);
-    out.gain.linearRampToValueAtTime(gain, t + 0.01);
-    out.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  }
 
-  private thump(out: GainNode, add: <T extends AudioScheduledSourceNode>(s: T) => T, t: number, dur: number, gain: number) {
-    this.thumpInto(out, add, t, dur);
-    out.gain.setValueAtTime(gain, t);
-  }
 
-  private thumpInto(out: GainNode, add: <T extends AudioScheduledSourceNode>(s: T) => T, t: number, dur: number) {
-    const o = add(this.osc('sine', 90));
-    o.frequency.setValueAtTime(90, t);
-    o.frequency.exponentialRampToValueAtTime(32, t + dur);
-    const g = this.ctx.createGain();
-    g.gain.setValueAtTime(1, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(g).connect(out);
-  }
 
-  private alarm(out: GainNode, add: <T extends AudioScheduledSourceNode>(s: T) => T, t: number, dur: number, gain: number) {
-    const o = add(this.osc('square', 660));
-    for (let k = 0, hi = true; k < dur; k += 0.4, hi = !hi) o.frequency.setValueAtTime(hi ? 660 : 520, t + k);
-    const lp = this.ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 1800;
-    o.connect(lp).connect(out);
-    this.env(out.gain, t, dur, gain, 0.02, 0.2);
-  }
 
-  private errorBeep(out: GainNode, add: <T extends AudioScheduledSourceNode>(s: T) => T, t: number, dur: number, gain: number) {
-    const o = add(this.osc('square', 880));
-    o.frequency.setValueAtTime(880, t);
-    o.frequency.setValueAtTime(440, t + dur / 2);
-    o.connect(out);
-    this.env(out.gain, t, dur, gain * 0.6, 0.005, 0.05);
-  }
 
   private flatline(out: GainNode, add: <T extends AudioScheduledSourceNode>(s: T) => T, t: number, dur: number, gain: number) {
     const o = add(this.osc('sine', 1000));

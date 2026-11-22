@@ -45,7 +45,7 @@ export const PRIOR: Belief = [0.70, 0.25, 0.05];
 export const STATE_STRAIN: readonly number[] = [0.20, 0.50, 0.80];
 export const STATE_SENSITIVITY: readonly number[] = [0.85, 1.0, 1.25];
 
-/** Pressure at which an event counts as a "full" pressure transition. Events at 0.30 (jumpscare). */
+/** Pressure at which an event counts as a "full" pressure transition. Events at about 0.30 (close contact). */
 const FULL_PRESSURE = 0.30;
 
 export function normalize(b: number[]): Belief {

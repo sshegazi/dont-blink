@@ -51,6 +51,14 @@ export class KnowledgeAgent {
   private executed = new Map<string, number>();
   private busy = false;
   private prevRank = 0;
+  // Glass room
+  private pane: 'empty' | 'listening' | 'contact' = 'empty';
+  private paneChangedAt = 0;
+  private closeSpent = false;
+  private lastEndAt: number | null = null;
+  private settleNeeded = 0;
+  private stableSince = 0;
+  private frames: readonly EventFrame[];
   private logId = 0;
   private inferences = 0;
   private log: LogEntry[] = [];
@@ -68,11 +76,13 @@ export class KnowledgeAgent {
   ) {
     this.phase = initialPhase;
     this.rules = rules;
+    this.frames = frames;
     this.kb = new KnowledgeBase(rules);
     for (const f of frames) {
       this.kb.assert('event', f.id);
       this.kb.assert('cooldownMs', f.id, f.cooldownMs);
       this.kb.assert('minThreat', f.id, f.minThreat);
+      this.kb.assert('family', f.id, f.family);
     }
 
     bus.on('PHASE_CHANGED', ({ to }) => {
@@ -82,7 +92,10 @@ export class KnowledgeAgent {
       this.note('percept', `phase is now ${to}`);
       this.update();
     });
-    bus.on('FACE_DETECTED', () => { this.tracking = 'ok'; });
+    bus.on('FACE_DETECTED', () => {
+      if (this.tracking === 'lost') this.stableSince = this.clock.now(); // stability restarts after a loss
+      this.tracking = 'ok';
+    });
     bus.on('TRACKING_LOST', ({ reason }) => { this.tracking = 'lost'; this.note('percept', `tracking lost (${reason})`); this.update(); });
     bus.on('CALIBRATION_COMPLETE', ({ threshold }) => { this.threshold = threshold; });
     bus.on('EYES_OPEN', ({ left, right }) => {
@@ -92,10 +105,17 @@ export class KnowledgeAgent {
     bus.on('BLINK_CONFIRMED', () => { this.blink = true; this.note('percept', 'blink confirmed'); this.update(); });
     bus.on('HORROR_EVENT_STARTED', ({ eventId }) => {
       this.busy = true; this.executed.set(eventId, this.clock.now());
+      if (this.frames.find((f) => f.id === eventId)?.family === 'contact') this.closeSpent = true;
       this.note('percept', `event ${eventId} started`); this.update();
     });
     bus.on('HORROR_EVENT_COMPLETED', ({ eventId }) => {
-      this.busy = false; this.note('percept', `event ${eventId} completed`); this.update();
+      this.busy = false;
+      this.lastEndAt = this.clock.now();
+      this.settleNeeded = this.frames.find((f) => f.id === eventId)?.settleMs ?? 0;
+      this.note('percept', `event ${eventId} completed`); this.update();
+    });
+    bus.on('SCENE_CHANGED', ({ pane }) => {
+      if (pane !== this.pane) { this.pane = pane; this.paneChangedAt = this.clock.now(); this.note('percept', `pane is now ${pane}`); this.update(); }
     });
 
     this.update();
@@ -111,13 +131,15 @@ export class KnowledgeAgent {
   get base(): KnowledgeBase { return this.kb; }
 
   /** What the Director needs, read from the inferred facts (never computed here a second time). */
-  directorInputs(): { threatRank: number; available: string[]; executedAgoMs: Record<string, number> } {
+  directorInputs(): { threatRank: number; available: string[]; executedAgoMs: Record<string, number>; pane: 'empty' | 'listening' | 'contact'; closeSpent: boolean } {
     const ago: Record<string, number> = {};
     for (const b of this.kb.ask(pat('sinceExecuted', '?e', '?ms'))) ago[String(b['?e'])] = Number(b['?ms']);
     return {
       threatRank: this.readNumber('threatRank'),
       available: this.kb.ask(pat('available', '?e')).map((b) => String(b['?e'])),
       executedAgoMs: ago,
+      pane: this.pane,
+      closeSpent: this.closeSpent,
     };
   }
 
@@ -138,6 +160,14 @@ export class KnowledgeAgent {
     if (this.busy) kb.set('horrorBusy', true); else kb.retractAll('horrorBusy');
     kb.retractAll('sinceExecuted');
     for (const [id, t] of this.executed) kb.assert('sinceExecuted', id, Math.round(now - t));
+    // Glass room facts
+    kb.set('pane', this.pane);
+    if (this.pane !== 'empty') { kb.set('paneOccupied', true); kb.set('sincePaneChange', Math.round(now - this.paneChangedAt)); }
+    else { kb.retractAll('paneOccupied'); kb.retractAll('sincePaneChange'); }
+    if (this.closeSpent) kb.set('closeSpent', true); else kb.retractAll('closeSpent');
+    if (this.lastEndAt !== null && this.phase === 'ACTIVE') { kb.set('sinceLastEnd', Math.round(now - this.lastEndAt)); kb.set('settleNeeded', this.settleNeeded); }
+    else { kb.retractAll('sinceLastEnd'); kb.retractAll('settleNeeded'); }
+    if (this.phase === 'ACTIVE') kb.set('trackingStable', this.tracking === 'lost' ? 0 : Math.round(now - this.stableSince)); else kb.retractAll('trackingStable');
 
     let result = kb.infer();
     this.logResult(result);
@@ -161,6 +191,8 @@ export class KnowledgeAgent {
   private resetRun(): void {
     this.signs = []; this.executed.clear(); this.busy = false;
     this.tracking = 'unknown'; this.blink = false; this.prevRank = 0;
+    this.pane = 'empty'; this.paneChangedAt = this.clock.now(); this.closeSpent = false;
+    this.lastEndAt = null; this.settleNeeded = 0; this.stableSince = this.clock.now();
   }
 
   private readThreat(): ThreatLevel {

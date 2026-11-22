@@ -3,7 +3,7 @@ import { systemClock, type Clock } from '../../core/clock';
 import { DEFAULT_SETTINGS, type Settings } from '../../core/config';
 import type { ThreatLevel } from '../../core/events';
 import { EVENT_FRAMES } from '../../ai/kb/eventFrames';
-import { HORROR_SCRIPTS, ELIMINATION_SOUND, type Cue, type VisualEffect } from './horrorLibrary';
+import { HORROR_SCRIPTS, ELIMINATION_SOUND, type Cue, type VisualEffect, type PaneState, type LampState } from './horrorLibrary';
 import { FlashLimiter } from './flashLimiter';
 import { realScheduler, type Scheduler } from './scheduler';
 import type { AudioOutput } from './audio';
@@ -28,7 +28,12 @@ export interface HorrorLogEntry {
   detail: string;
 }
 
+/** The persistent state of the glass room. Outlives events; cleared when a run ends. */
+export interface SceneState { pane: PaneState; lamp: LampState; mist: number }
+export const EMPTY_SCENE: SceneState = { pane: 'empty', lamp: 'normal', mist: 0 };
+
 export interface HorrorSnapshot {
+  scene: SceneState;
   active: boolean;
   paused: boolean;
   current: { eventId: string; name: string; durationMs: number; preview: boolean } | null;
@@ -50,26 +55,29 @@ export interface HorrorDeps {
 }
 
 /** Background drone level per threat tier: the room gets louder as the run goes on. */
-const AMBIENT_BY_THREAT: Record<ThreatLevel, number> = { CALM: 0.6, UNEASY: 0.8, DANGER: 1, CRITICAL: 1.25 };
+const AMBIENT_BY_THREAT: Record<ThreatLevel, number> = { CALM: 0.85, UNEASY: 0.95, DANGER: 1.05, CRITICAL: 1.15 };
 
 /**
  * Horror Agent: the EXECUTOR. The Director chooses an event; this agent plays it.
  *
  * Percepts: HORROR_EVENT_SELECTED, PHASE_CHANGED, THREAT_LEVEL_CHANGED, TRACKING_LOST, FACE_DETECTED.
- * Actions:  visual cues (published to the UI), synthesized sounds, ambient level,
- *           HORROR_EVENT_STARTED / HORROR_EVENT_COMPLETED on the bus.
+ * Actions:  the persistent glass-room scene (pane, far lamp, mist) and SCENE_CHANGED on the bus,
+ *           transient visual cues, sounds, room-tone level, HORROR_EVENT_STARTED / _COMPLETED.
  *
  * Its own safety rules (it never trusts the selector blindly):
  *  - one event at a time; an event still cooling down is rejected (the Knowledge Base already
  *    forbids both, this is defense in depth);
  *  - every flash goes through the FlashLimiter (max N per second), reduced effects never flash;
  *  - tracking loss cancels the running event and silences the room (effects freeze with the timer);
- *  - leaving the run (blink, voided run) cancels everything at once.
+ *  - leaving the run (blink, voided run) cancels everything at once, stops sounds and clears the room;
+ *  - reduced effects play the event's gentler script when it has one (no impact, softer breath).
  * It never touches blink handling: that is the Orchestrator's fast path.
  */
 export class HorrorAgent {
   private active = false;
   private paused = false;
+  private scene: SceneState = EMPTY_SCENE;
+  private sceneBeforePreview: SceneState | null = null;
   private threat: ThreatLevel = 'CALM';
   private ambientOverride: number | null = null;
   private current: { eventId: string; name: string; durationMs: number; preview: boolean; startedAt: number } | null = null;
@@ -132,6 +140,7 @@ export class HorrorAgent {
   // ---- internals ------------------------------------------------------------------
   private begin(): void {
     this.cancelAll();
+    this.setScene(EMPTY_SCENE, true);
     this.active = true;
     this.paused = false;
     this.threat = 'CALM';
@@ -146,6 +155,7 @@ export class HorrorAgent {
     this.finish('cancelled', 'run ended');
     this.active = false;
     this.paused = false;
+    this.setScene(EMPTY_SCENE, true);
     this.applyAmbient();
     if (eliminated) {
       const s = ELIMINATION_SOUND;
@@ -172,11 +182,13 @@ export class HorrorAgent {
     }
 
     if (!preview) this.lastStart.set(eventId, now);
+    else this.sceneBeforePreview = this.scene;
+    const cues = this.effects().reduced && script.reduced ? script.reduced : script.cues;
     this.current = { eventId, name, durationMs: frame.durationMs, preview, startedAt: now };
     if (!preview) this.bus.emit('HORROR_EVENT_STARTED', { eventId, durationMs: frame.durationMs });
     this.cancels.push(this.scheduler.after(frame.durationMs, () => this.finish(preview ? 'preview' : 'played', '')));
     // Cues at 0 ms run now, in the same instant the event starts; later cues are scheduled.
-    for (const cue of script) {
+    for (const cue of cues) {
       if (cue.atMs <= 0) this.runCue(cue);
       else this.cancels.push(this.scheduler.after(cue.atMs, () => this.runCue(cue)));
     }
@@ -201,13 +213,27 @@ export class HorrorAgent {
         this.publish();
       }));
     } else if (cue.kind === 'audio') {
-      const soften = reduced && cue.sound === 'stinger' ? 0.5 : 1;
-      this.stops.push(this.deps.audio.play(cue.sound, cue.gain * this.settings.intensityScale * soften, cue.durationMs));
+      // Reduced effects are handled by the event's gentler script (see play()).
+      this.stops.push(this.deps.audio.play(cue.sound, cue.gain * this.settings.intensityScale, cue.durationMs));
+    } else if (cue.kind === 'scene') {
+      const next = { ...this.scene };
+      // No snapping back: a listening pose never replaces contact.
+      if (cue.pane && !(cue.pane === 'listening' && next.pane === 'contact')) next.pane = cue.pane;
+      if (cue.lamp) next.lamp = cue.lamp === 'toggle' ? (next.lamp === 'normal' ? 'dipped' : 'normal') : cue.lamp;
+      if (cue.mist !== undefined) next.mist = cue.mist;
+      this.setScene(next, !this.current.preview);
     } else {
       this.ambientOverride = cue.level;
       this.applyAmbient();
     }
     this.publish();
+  }
+
+  /** Changes the persistent room. Announced on the bus during runs (previews stay local). */
+  private setScene(next: SceneState, announce: boolean): void {
+    const same = next.pane === this.scene.pane && next.lamp === this.scene.lamp && next.mist === this.scene.mist;
+    this.scene = next;
+    if (!same && announce) this.bus.emit('SCENE_CHANGED', { ...next });
   }
 
   /** Ends the current event (if any). Cancelled events stop their sounds immediately. */
@@ -217,6 +243,12 @@ export class HorrorAgent {
     this.current = null;
     this.cancelAll(outcome === 'cancelled');
     this.record(c.eventId, c.name, outcome, detail);
+    if (c.preview && this.sceneBeforePreview) {
+      // Let the operator see the result for a moment, then restore the room.
+      const restore = this.sceneBeforePreview;
+      this.sceneBeforePreview = null;
+      this.cancels.push(this.scheduler.after(2500, () => { if (!this.current && !this.active) { this.setScene(restore, false); this.publish(); } }));
+    }
     if (!c.preview) this.bus.emit('HORROR_EVENT_COMPLETED', { eventId: c.eventId, cancelled: outcome === 'cancelled' });
     this.publish();
   }
@@ -249,6 +281,7 @@ export class HorrorAgent {
   private publish(): void {
     const c = this.current;
     this.snap = {
+      scene: this.scene,
       active: this.active,
       paused: this.paused,
       current: c ? { eventId: c.eventId, name: c.name, durationMs: c.durationMs, preview: c.preview } : null,

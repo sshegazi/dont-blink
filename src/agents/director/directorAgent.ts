@@ -11,11 +11,16 @@ import {
   type Belief, type Observation,
 } from '../../ai/belief/strainBelief';
 
+const glassCfg = DEFAULT_SETTINGS.glass;
+
 /** What the Director reads from the Knowledge-Based Agent. It never imports that agent. */
 export interface KnowledgeInputs {
   threatRank: number;
   available: string[];
   executedAgoMs: Record<string, number>;
+  /** Glass-room scene, as the Knowledge Base believes it. */
+  pane?: 'empty' | 'listening' | 'contact';
+  closeSpent?: boolean;
 }
 export type KnowledgeSource = () => KnowledgeInputs;
 
@@ -35,6 +40,8 @@ export interface DirectorSnapshot {
   decisions: DecisionRecord[];
   latest: DecisionRecord | null;
   nextDecisionInMs: number | null;
+  /** Utility penalty on close contact this run (participant had it on their previous attempt). */
+  closePenalty: number;
 }
 
 const EPISODE_GAP_MS = 200;
@@ -63,6 +70,14 @@ export class DirectorAgent {
   private recent: string[] = [];
   private lastCategory = 'none';
   private decisions: DecisionRecord[] = [];
+  /**
+   * Participants who got the close contact on their last attempt. MEMORY ONLY, never stored:
+   * rule 4 allows nothing beyond name, time, timestamp and session id in IndexedDB.
+   */
+  private hadClose = new Set<string>();
+  private participant = '';
+  private closePenalty = 0;
+  private closeThisRun = false;
   private listeners = new Set<() => void>();
   private snap!: DirectorSnapshot;
 
@@ -77,6 +92,14 @@ export class DirectorAgent {
   ) {
     bus.on('PHASE_CHANGED', ({ to }) => {
       if (to === 'ACTIVE') this.begin(); else this.end();
+    });
+    bus.on('EXPERIMENT_STARTED', ({ participant }) => {
+      this.participant = participant.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+      this.closePenalty = this.hadClose.has(this.participant) ? glassCfg.closePenalty : 0;
+      this.publish();
+    });
+    bus.on('HORROR_EVENT_STARTED', ({ eventId }) => {
+      if (EVENT_FRAMES.find((f) => f.id === eventId)?.family === 'contact') this.closeThisRun = true;
     });
     bus.on('CALIBRATION_COMPLETE', ({ threshold }) => { this.threshold = threshold; });
     bus.on('EYES_OPEN', ({ left, right }) => {
@@ -112,7 +135,12 @@ export class DirectorAgent {
     this.nextAt = this.cfg.firstDecisionMs;
     this.publish();
   }
-  private end(): void { this.active = false; this.publish(); }
+  private end(): void {
+    if (this.active && this.participant) {
+      if (this.closeThisRun) this.hadClose.add(this.participant); else this.hadClose.delete(this.participant);
+    }
+    this.active = false; this.closeThisRun = false; this.publish();
+  }
 
   /** Consecutive near-blink frames are ONE episode, so frame rate does not change the count. */
   private sign(): void {
@@ -137,13 +165,14 @@ export class DirectorAgent {
     const plan = planDecision({
       belief: this.belief, threatRank: k.threatRank, availableNow: k.available, executedAgoMs: k.executedAgoMs,
       recent: this.recent, lastCategory: this.lastCategory, rng: this.rng,
+      pane: k.pane, closeSpent: k.closeSpent, closePenalty: this.closePenalty,
       epsilon: this.cfg.epsilon, verify: this.verify,
       params: { ...DEFAULT_PARAMS, roundMs: this.cfg.roundMs, depthRounds: this.cfg.depthRounds },
     });
 
     const frame = EVENT_FRAMES.find((f) => f.id === plan.choice);
     this.lastPressure = frame ? frame.baseStrain : 0;
-    this.recent = [...this.recent, plan.choice].slice(-3);
+    this.recent = [...this.recent, plan.choice].slice(-DEFAULT_PARAMS.memoryRounds);
     if (frame) this.lastCategory = frame.category;
 
     const id = ++this.decisionId;
@@ -165,6 +194,7 @@ export class DirectorAgent {
       decisions: this.decisions,
       latest: this.decisions[this.decisions.length - 1] ?? null,
       nextDecisionInMs: this.active ? Math.max(0, Math.round(this.nextAt - now)) : null,
+      closePenalty: this.closePenalty,
     };
     this.listeners.forEach((l) => l());
   }

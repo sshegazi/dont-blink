@@ -1,11 +1,11 @@
 # DON'T BLINK: An Adaptive Multi-Agent Horror Experiment
 
 A webcam staring-challenge game built for an undergraduate AI course and a live university exhibition.
-The player stares at the screen while an adaptive "director" throws horror events at them. **The first confirmed blink ends the run.**
+The player stares through an observation window into a sealed corridor while an adaptive "director" decides what happens there: a distant latch, a caster settling, something that comes to listen at the glass. **The first confirmed blink ends the run.**
 
 Everything runs locally on one laptop: no cloud backend, no external AI API, and no webcam frames are ever stored.
 
-> **Status:** Phase 8 of 10 (Performance Agent) delivered, 202 tests passing. Phases 0–7 done. See [Roadmap](#roadmap).
+> **Status:** Phase 8.5 (Glass encounter: photoreal room, persistent scene, new event set) delivered, 222 tests passing. Phases 0–8 done. See [Roadmap](#roadmap).
 
 ## AI course topics implemented
 
@@ -19,9 +19,9 @@ Everything runs locally on one laptop: no cloud backend, no external AI API, and
 | Adversarial search: Minimax, Alpha-Beta pruning | `src/ai/search/minimax.ts`, `src/ai/search/directorModel.ts` |
 | Reasoning under uncertainty (HMM belief over player strain) | `src/ai/belief/strainBelief.ts` |
 | Planning | `src/ai/search/plan.ts` |
-| Agent design (PEAS), deciding vs acting | `src/agents/horror/` (executes what the Director selects) |
+| Agent design (PEAS), deciding vs acting | `src/agents/horror/` (executes what the Director selects; owns the persistent room state) |
 
-Design write-ups: [`docs/knowledge-base.md`](docs/knowledge-base.md), [`docs/search-and-planning.md`](docs/search-and-planning.md), [`docs/horror-agent.md`](docs/horror-agent.md), [`docs/orchestrator.md`](docs/orchestrator.md) and [`docs/performance-agent.md`](docs/performance-agent.md).
+Design write-ups: [`docs/knowledge-base.md`](docs/knowledge-base.md), [`docs/search-and-planning.md`](docs/search-and-planning.md), [`docs/horror-agent.md`](docs/horror-agent.md), [`docs/orchestrator.md`](docs/orchestrator.md), [`docs/performance-agent.md`](docs/performance-agent.md) and [`docs/glass-encounter.md`](docs/glass-encounter.md).
 
 ## Architecture
 
@@ -42,7 +42,7 @@ Design write-ups: [`docs/knowledge-base.md`](docs/knowledge-base.md), [`docs/sea
 - The Director only *proposes* events; the Orchestrator approves or vetoes each one (settle-in, frozen, recovery after tracking loss, operator hold) before the Horror Agent plays it.
 - Tracking loss is **never** a blink: it pauses the run and asks the player to reposition.
 - The AI Control Center (`#/control`) shows the knowledge base, fired rules, the Director's search tree with pruned branches, and the Horror Agent's execution log, with a preview button for every event.
-- All sound is synthesized in the browser (Web Audio); there are no audio files.
+- The glass room's art and sounds were made for this project (`public/assets/dont-blink/glass/`); whisper, distorted voice and the flatline are synthesized in the browser. Use the Control Center in the same tab as the game.
 
 ## Tech stack
 
@@ -90,8 +90,9 @@ scripts/         MediaPipe setup
 | 5 | Game Director (Minimax + Alpha-Beta, HMM belief, Control Center panel) | ✅ Done |
 | 6 | Horror Agent (event scripts, synthesized audio, flash limiter, reduced effects) | ✅ Done |
 | 7 | Orchestrator (coordination policies, feed watchdog, session lifecycle, run report, milestones, agent registry) | ✅ Done |
-| 8 | Performance Agent (IndexedDB results, leaderboard, personal best, live standing, survival model) | 🟡 Delivered, awaiting confirmation |
-| 9–10 | Admin Mode (next), demo/simulation mode, cinematic restyle, final docs, testing report, exhibition guides | ⏳ |
+| 8 | Performance Agent (IndexedDB results, leaderboard, personal best, live standing, survival model) | ✅ Done |
+| 8.5 | Glass encounter (photoreal room, persistent scene, new events and rules, full-screen player view) | 🟡 Delivered, awaiting playtest |
+| 9–10 | Admin Mode (next), second-screen Control Center, demo/simulation mode, restyle of the other screens, final docs, testing report, exhibition guides | ⏳ |
 
 ## Privacy and safety
 

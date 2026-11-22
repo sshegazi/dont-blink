@@ -43,6 +43,37 @@ export function buildDefaultRules(settings: Settings = DEFAULT_SETTINGS): Rule[]
       conditions: [when('event', '?e'), when('minThreat', '?e', '?r'), when('threatRank', '?tr'), cmp('?tr', '<', '?r')],
       effects: [pat('unavailable', '?e', 'threat_too_low')],
     },
+    // ---- Glass room (Phase 8.5) ----
+    {
+      id: 'ROOM-SETTLING', stratum: 0,
+      description: 'After an event, the room needs its settle time of quiet before anything else may start.',
+      conditions: [when('sinceLastEnd', '?a'), when('settleNeeded', '?n'), cmp('?a', '<', '?n'), when('event', '?e')],
+      effects: [pat('unavailable', '?e', 'room_settling')],
+    },
+    {
+      id: 'PANE-OCCUPIED', stratum: 0,
+      description: 'A sighting cannot start while the Hollow is already in the pane.',
+      conditions: [when('family', '?e', 'sighting'), when('paneOccupied', true)],
+      effects: [pat('unavailable', '?e', 'pane_occupied')],
+    },
+    {
+      id: 'CLOSE-SPENT', stratum: 0,
+      description: 'The close contact happens at most once per run.',
+      conditions: [when('family', '?e', 'contact'), when('closeSpent', true)],
+      effects: [pat('unavailable', '?e', 'already_spent')],
+    },
+    {
+      id: 'NO-SNAP', stratum: 0,
+      description: `Contact may not follow a sighting within ${settings.glass.noSnapMs / 1000}s (no snapping between poses).`,
+      conditions: [when('family', '?e', 'contact'), when('pane', 'listening'), when('sincePaneChange', '?ms'), cmp('?ms', '<', settings.glass.noSnapMs)],
+      effects: [pat('unavailable', '?e', 'too_soon_after_sighting')],
+    },
+    {
+      id: 'CLOSE-NEEDS-TRACKING', stratum: 0,
+      description: `Close contact needs tracking to have been stable for ${settings.glass.stableTrackingMs / 1000}s.`,
+      conditions: [when('family', '?e', 'contact'), when('trackingStable', '?t'), cmp('?t', '<', settings.glass.stableTrackingMs)],
+      effects: [pat('unavailable', '?e', 'tracking_unstable')],
+    },
     {
       id: 'AVAILABLE', stratum: 1,
       description: 'An event with no reason to be unavailable is available to the Director.',

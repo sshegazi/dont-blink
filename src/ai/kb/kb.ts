@@ -2,7 +2,7 @@
  * Knowledge base + forward-chaining inference engine.
  *
  * Representation
- *   Facts are ground predicates:      survival(23000)   threat(UNEASY)   unavailable(jumpscare,cooldown)
+ *   Facts are ground predicates:      survival(23000)   threat(UNEASY)   unavailable(close_contact,cooldown)
  *   Rules are Horn-clause-like:        IF condition AND condition ... THEN fact ...
  *   Variables start with "?"  ("?x"); "?_" matches anything without binding.
  *

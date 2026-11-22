@@ -30,7 +30,7 @@ function setup() {
   };
   /** Time passes with NO camera percepts. */
   const silent = (ms: number) => { for (let t = 0; t < ms; t += 250) { clock.advance(250); orch.tick(); } };
-  const propose = (eventId = 'shadow', decisionId = 1) => bus.emit('HORROR_EVENT_PROPOSED', { decisionId, eventId, reason: 'test' });
+  const propose = (eventId = 'caster', decisionId = 1) => bus.emit('HORROR_EVENT_PROPOSED', { decisionId, eventId, reason: 'test' });
   const last = (name: string) => [...events].reverse().find((e) => e.name === name);
   const names = () => events.map((e) => e.name);
   return { clock, game, orch, bus, events, toActive, live, silent, propose, last, names };
@@ -61,19 +61,19 @@ describe('Coordination: Director proposes, Orchestrator decides', () => {
     s.silent(1000);
     s.bus.emit('FACE_DETECTED', { confidence: 1 });
     s.live(1000);
-    s.propose('shadow', 1);
+    s.propose('caster', 1);
     expect(s.last('HORROR_EVENT_VETOED')?.payload).toMatchObject({ decisionId: 1, policy: 'RECOVERY' });
     s.live(2100);
-    s.propose('shadow', 2);
+    s.propose('caster', 2);
     expect(s.last('HORROR_EVENT_SELECTED')).toBeDefined();
   });
   it('OPERATOR-HOLD: the operator can hold all scares and release them', () => {
     const s = setup(); s.toActive(); s.live(5000);
     s.orch.setHold(true);
-    s.propose('shadow', 1);
+    s.propose('caster', 1);
     expect(s.last('HORROR_EVENT_VETOED')?.payload).toMatchObject({ policy: 'OPERATOR-HOLD' });
     s.orch.setHold(false);
-    s.propose('shadow', 2);
+    s.propose('caster', 2);
     expect(s.last('HORROR_EVENT_SELECTED')).toBeDefined();
   });
   it('NOT-RUNNING: proposals outside a run are refused', () => {
@@ -157,9 +157,9 @@ describe('Lifecycle: session id, start and termination messages', () => {
 describe('Run report and milestones', () => {
   it('summarizes the run for the Performance Agent', () => {
     const s = setup(); s.toActive('Ada'); s.live(5000);
-    s.bus.emit('DIRECTOR_DECISION', { id: 1, choice: 'shadow' });
-    s.propose('shadow', 1);
-    s.bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'shadow', cancelled: false });
+    s.bus.emit('DIRECTOR_DECISION', { id: 1, choice: 'caster' });
+    s.propose('caster', 1);
+    s.bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'caster', cancelled: false });
     s.bus.emit('TRACKING_LOST', { reason: 'no_face' }); s.silent(1000); s.bus.emit('FACE_DETECTED', { confidence: 1 });
     s.propose('whisper', 2); // RECOVERY veto
     s.bus.emit('THREAT_LEVEL_CHANGED', { from: 'CALM', to: 'UNEASY', survivalMs: 15_000 });

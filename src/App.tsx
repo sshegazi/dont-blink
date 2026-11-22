@@ -17,7 +17,8 @@ import { DirectorPanel } from './ui/controlCenter/DirectorPanel';
 import { HorrorPanel } from './ui/controlCenter/HorrorPanel';
 import { OrchestratorPanel } from './ui/controlCenter/OrchestratorPanel';
 import { PerformancePanel } from './ui/controlCenter/PerformancePanel';
-import { HorrorLayer } from './ui/components/HorrorLayer';
+import { LiveRunPanel } from './ui/controlCenter/LiveRunPanel';
+import './ui/sceneAssets'; // start preloading the glass room at app start
 
 /** Tiny hash router: "#/control" opens the AI Control Center, anything else is the player view. */
 function useRoute(): string {
@@ -49,6 +50,8 @@ function ControlCenterView() {
         <h1 className="section-title">AI Control Center</h1>
         <a className="btn btn-quiet" href="#/">Back to the experiment</a>
       </header>
+      <h2 className="cc-section">Live run</h2>
+      <LiveRunPanel />
       <h2 className="cc-section">Orchestrator: agents, coordination and run lifecycle</h2>
       <OrchestratorPanel />
       <h2 className="cc-section">Game Director: Minimax, Alpha-Beta and belief</h2>
@@ -86,9 +89,8 @@ export function App() {
   }, [reducedEffects]);
   return (
     <>
-      <Scene />
+      {!(route === 'player' && phase === 'ACTIVE') && <Scene />}
       {route === 'control' ? <ControlCenterView /> : <PlayerView phase={phase} />}
-      <HorrorLayer />
       <OptionsBar />
       <DevNav phase={phase} />
     </>

@@ -15,7 +15,8 @@ The Game Director (Phase 5) *proposes* an event, the Orchestrator approves it (P
 ## Events are data
 
 - `src/ai/kb/eventFrames.ts`: what an event *is* (category, intensity, strain, duration, cooldown, minimum threat). Shared with the Knowledge Base and Director.
-- `src/agents/horror/horrorLibrary.ts`: how an event *plays*: a script of timed cues (`visual`, `audio`, `ambient`).
+- `src/agents/horror/horrorLibrary.ts`: how an event *plays*: a script of timed cues (`audio`, `scene`, `ambient`, `visual`), with an optional gentler script for reduced effects.
+- **Phase 8.5 update:** the event set is now the glass encounter (see `glass-encounter.md`); the SVG visual events described elsewhere in this file were retired. The agent also owns the persistent room state (pane, lamp, mist).
 - Adding an event = one frame + one script. Tests check that every frame has a script and that every cue ends inside the frame's duration, so what the Director reasons about matches what the player experiences.
 
 ## Safety rules (the agent does not trust the selector blindly)
@@ -34,7 +35,7 @@ Integration test (`tests/directorAgent.test.ts`): Director + Knowledge Agent + H
 
 ## Sound
 
-All sounds are synthesized with the Web Audio API (`webAudioEngine.ts`): whisper (filtered noise moving between ears), static, distorted voice, alarm, error beep, thump, jumpscare stinger, flatline, and a low background drone that rises with the threat level. No audio files. A compressor at the end of the chain caps the peak, on top of the volume cap in config. Browsers only allow sound after a click or key press; the app unlocks audio on the first one.
+Phase 8.5: the glass-room sounds are recorded samples with a looping room tone (see `glass-encounter.md`). Whisper, distorted voice and the flatline are still synthesized with the Web Audio API (`webAudioEngine.ts`); a synthesized drone is the fallback if the samples cannot load. A compressor at the end of the chain caps the peak, on top of the volume cap in config. Browsers only allow sound after a click or key press; the app unlocks audio on the first one.
 
 ## Operator preview
 

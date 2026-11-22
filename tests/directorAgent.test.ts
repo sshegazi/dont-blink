@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { EventBus } from '../src/core/eventBus';
 import { FakeClock } from '../src/core/clock';
+import { DEFAULT_PARAMS } from '../src/ai/search/directorModel';
 import { DirectorAgent, type KnowledgeInputs } from '../src/agents/director/directorAgent';
 import { KnowledgeAgent } from '../src/agents/knowledge/knowledgeAgent';
 import { HorrorAgent } from '../src/agents/horror/horrorAgent';
@@ -15,7 +16,7 @@ function seeded(seed: number) {
   return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-function rig(k: KnowledgeInputs = { threatRank: 0, available: ['shadow', 'whisper', 'silence'], executedAgoMs: {} }) {
+function rig(k: KnowledgeInputs = { threatRank: 0, available: ['caster', 'whisper', 'silence'], executedAgoMs: {} }) {
   const clock = new FakeClock();
   const bus = new EventBus(() => 0);
   let survival = 0;
@@ -67,7 +68,7 @@ describe('Director choices', () => {
     const r = rig(); r.start();
     for (let i = 0; i < 60; i++) r.advance(4_000);
     expect(r.decisions.length).toBeGreaterThan(50);
-    for (const d of r.decisions) expect(['shadow', 'whisper', 'silence', WAIT]).toContain(d.choice);
+    for (const d of r.decisions) expect(['caster', 'whisper', 'silence', WAIT]).toContain(d.choice);
   });
   it('proposes nothing for WAIT', () => {
     const r = rig({ threatRank: 0, available: [], executedAgoMs: {} }); r.start();
@@ -192,16 +193,24 @@ describe('Director + Knowledge + Coordinator + Horror together (real inference, 
       expect([...rejected.values()], `seed ${seed}`).toEqual([]);
     }
   });
-  it('uses stronger events later in the run than at the start', () => {
-    const w = world(11);
-    for (let t = 0; t < 240_000; t += 250) w.step();
-    const strain = (id: string) => EVENT_FRAMES.find((f) => f.id === id)!.baseStrain;
-    const early = w.started.filter((s) => s.at < 30_000).map((s) => strain(s.id));
-    const late = w.started.filter((s) => s.at > 150_000).map((s) => strain(s.id));
-    const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
-    expect(early.length).toBeGreaterThan(0);
-    expect(late.length).toBeGreaterThan(0);
-    expect(mean(late)).toBeGreaterThan(mean(early));
+  it('pressure escalates over the run: event strength plus the presence of the Hollow in the pane', () => {
+    // In the glass room, escalation comes from what STAYS (a Hollow in the pane presses every round),
+    // so late events can be lighter while total pressure is higher.
+    const presence = { empty: 0, listening: DEFAULT_PARAMS.presence.listening, contact: DEFAULT_PARAMS.presence.contact };
+    for (const seed of [11, 12, 13]) {
+      const w = world(seed);
+      const perRound: { at: number; p: number }[] = [];
+      let roundStrain = 0;
+      w.bus.on('HORROR_EVENT_STARTED', (e) => { roundStrain += EVENT_FRAMES.find((f) => f.id === e.eventId)!.baseStrain; });
+      for (let t = 0; t < 240_000; t += 250) {
+        w.step();
+        if (w.now() % 4000 === 0) { perRound.push({ at: w.now(), p: roundStrain + presence[w.horror.getSnapshot().scene.pane] }); roundStrain = 0; }
+      }
+      const mean = (xs: number[]) => xs.reduce((x, y) => x + y, 0) / xs.length;
+      const early = mean(perRound.filter((r) => r.at <= 30_000).map((r) => r.p));
+      const late = mean(perRound.filter((r) => r.at > 150_000).map((r) => r.p));
+      expect(late, `seed ${seed}`).toBeGreaterThan(early);
+    }
   });
   it('a blink ends the run: the Director stops and nothing new starts', () => {
     const w = world(3);

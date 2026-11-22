@@ -1,6 +1,8 @@
 import { useHorror } from '../hooks/useHorror';
 import { horror } from '../../runtime';
-import { EVENT_FRAMES } from '../../ai/kb/eventFrames';
+import { EVENT_FRAMES, ONCE_PER_RUN } from '../../ai/kb/eventFrames';
+
+const THREATS = ['calm', 'uneasy', 'danger', 'critical'];
 import { HORROR_SCRIPTS } from '../../agents/horror/horrorLibrary';
 import { DEFAULT_SETTINGS } from '../../core/config';
 import { formatTime } from '../format';
@@ -39,19 +41,20 @@ export function HorrorPanel() {
 
       <h3 className="panel-title">Event library (data: eventFrames.ts + horrorLibrary.ts)</h3>
       <table className="hp-table">
-        <thead><tr><th>Event</th><th>Category</th><th>Intensity</th><th>Length</th><th>Cooldown</th><th>Cues</th><th>Flashes</th><th /></tr></thead>
+        <thead><tr><th>Event</th><th>Family</th><th>Intensity</th><th>From threat</th><th>Length</th><th>Settle</th><th>Cooldown</th><th>Reduced version</th><th /></tr></thead>
         <tbody>
           {EVENT_FRAMES.map((f) => {
-            const cues = HORROR_SCRIPTS[f.id] ?? [];
+            const script = HORROR_SCRIPTS[f.id];
             return (
               <tr key={f.id}>
                 <td>{f.name}</td>
-                <td>{f.category}</td>
+                <td>{f.family}</td>
                 <td>{f.intensity}</td>
+                <td>{THREATS[f.minThreat]}</td>
                 <td>{sec(f.durationMs)}</td>
-                <td>{sec(f.cooldownMs)}</td>
-                <td>{cues.length}</td>
-                <td>{cues.filter((c) => c.kind === 'visual' && c.flash).length}</td>
+                <td>{sec(f.settleMs)}</td>
+                <td>{f.cooldownMs >= ONCE_PER_RUN ? 'once per run' : sec(f.cooldownMs)}</td>
+                <td>{script?.reduced ? 'yes' : '-'}</td>
                 <td>
                   <button className="btn btn-quiet" disabled={s.active || s.current !== null} onClick={() => horror.preview(f.id)}>
                     preview
@@ -63,8 +66,9 @@ export function HorrorPanel() {
         </tbody>
       </table>
       <p className="muted">
-        Preview plays an event here so an operator can check it by eye and ear. It is disabled during a run and is
-        never sent to the Knowledge Base or the Director. Click anywhere first so the browser allows sound.
+        Preview plays an event in the Live run room above, so an operator can check it by eye and ear (the room is
+        restored afterwards). It is disabled during a run and never sent to the Knowledge Base or the Director.
+        Click anywhere first so the browser allows sound. Tick "reduce effects" to preview the gentler versions.
       </p>
     </section>
   );
