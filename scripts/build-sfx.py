@@ -188,17 +188,33 @@ metal = onset(seg(S['bang_metallic'], 0.0, 1.8))
 smash = onset(seg(S['door_smash'], 1.0, 4.6))
 clap = lp(seg(S['thunder_b'], 0.45, 4.0), 2500)
 
+def shriek(f0=980.0, clash=1.255, hold=1.3, decay=2.5, fall=0.06, seed=0):
+    """A synthesized tonal shriek, built to match the measured shape of classic jumpscare stings (not their audio): two
+    bright tones a slightly sharp major third apart that beat against each other, harmonics from soft clipping, an
+    instant attack, a ~1.3 s hold and a long decay, with the pitch sagging slightly as it dies like a voice running out."""
+    rng = np.random.default_rng(seed)
+    n = int((hold + decay) * SR); t = np.arange(n) / SR
+    sag = 1.0 - fall * np.clip((t - hold * 0.6) / decay, 0, 1)
+    wob = 1.0 + 0.012 * np.sin(2 * np.pi * 6.3 * t + rng.uniform(0, 6)) + 0.004 * rng.standard_normal(n).cumsum() / np.sqrt(np.arange(1, n + 1))
+    y = np.zeros(n)
+    for f, g in ((f0, 1.0), (f0 * clash, 0.7), (f0 * 1.007, 0.5), (f0 * 2.01, 0.25)):
+        y += g * np.sin(2 * np.pi * np.cumsum(f * sag * wob) / SR)
+    env = np.where(t < hold, 1.0, np.exp(-(t - hold) * 2.2 / decay))
+    env *= np.minimum(1.0, t / 0.002)  # 2 ms attack: instant, but no click
+    return drive(y * env / 2.45, 2.2)
+
+
 screech = onset(S['screech_monster'], 10)
 write('sting_crawler', squash(mix((rough(drive(hp(screech, 250), 3.0), 0.5, seed=1), 0.0, 1.0), (metal, 0.0, 0.55), (sub, 0.0, 1.2),
-                           (drive(pitch(screech, 0.7), 2.0), 0.02, 0.45))), -10, 'sting')
+                           (drive(pitch(screech, 0.7), 2.0), 0.02, 0.45), (shriek(1040, seed=1), 0.0, 0.32))), -10, 'sting')
 
 scream = onset(seg(S['scream_demonic'], 0.0, 3.4), 18)
 write('sting_face', squash(mix((rough(drive(scream, 3.5), 0.45, seed=2), 0.0, 1.0), (drive(pitch(scream, 0.78), 2.5), 0.0, 0.5),
-                        (smash, 0.0, 0.5), (sub, 0.0, 1.3))), -10, 'sting')
+                        (smash, 0.0, 0.5), (sub, 0.0, 1.3), (shriek(980, seed=2), 0.0, 0.34))), -10, 'sting')
 
 human = onset(seg(S['scream_long'], 1.5, 5.2), 14)
 write('sting_approach', squash(mix((rough(drive(pitch(human, 0.86), 3.0), 0.45, seed=3), 0.0, 0.9), (drive(scream, 3.0), 0.05, 0.7),
-                            (metal, 0.0, 0.6), (sub, 0.0, 1.4), (clap, 0.0, 0.5)), 1.6, 4.2), -10, 'sting')
+                            (metal, 0.0, 0.6), (sub, 0.0, 1.4), (clap, 0.0, 0.5), (shriek(925, 1.27, 1.5, 2.7, seed=3), 0.0, 0.36)), 1.6, 4.2), -10, 'sting')
 
 short = onset(seg(S['scream_short'], 0.3, 1.2), 14)
 write('sting_short', squash(mix((drive(short, 3.0), 0.0, 1.0), (metal, 0.0, 0.4)), 2.0, 1.6), -14, 'sting')

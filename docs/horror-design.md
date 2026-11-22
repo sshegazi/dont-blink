@@ -50,6 +50,24 @@ The biggest scares break out of the window and fill the screen for a moment, the
 
 From two more references (an indie short where a grinning figure stands still in a doorway, then fills the screen smeared and tinted; a scrapped FNAF prototype whose scare is a garish, posterized face held for about 3 s): each jumpscare is now **a whisper beside you, complete silence, then the stinger and the picture on the same millisecond**, and the picture **holds for about 2 s** with the colour breaking from calm green into posterized blood red and sickly yellow, smeared sideways, stuttering, slowly pushing in. Then a blackout into abrupt silence. The crawler is 4.2 s long, the face 6.6 s, the approach 6.2 s; scare cooldowns are 32 s. Sound design: `docs/audio-design.md`.
 
+## Jumpscare imagery (second reference pass)
+
+Studied from the user's references (Spencer Lackey's shorts and a classic "jumpscare sound" clip). We took qualities, never
+copies; every face is our own CC-licensed head scan, distorted in the shader plus two painted overlays.
+
+- **The grin.** A crescent mouth far wider than a human mouth, corners curling up toward the cheeks, with two rows of needle
+  teeth (`GRIN_TEXTURE` in `creatures.ts`, driven by `uGrin`). Every creature wears it at its scare: the Watcher at the lunge,
+  the crawler (upside down, so it reads as a wrong frown), the low-light face as it screams.
+- **The eyes.** Large black almonds with one pin-point glint, set too far apart (`uSpread`). The glint makes it look at you.
+- **The head tilt.** At the hit the head rolls 20 degrees, as in the reference stares.
+- **The figure you might not see.** During the darken event a pale figure clings head-down high on the left wall (the
+  camera hangs on the right, so it sees that wall face-on), head turned to stare into the lens. It is never announced.
+- **Landmarks** were measured on the mesh profile (lip gap y = -0.0075, eyes (±0.021, 0.05) in the normalised head); the
+  earlier guesses put the eye pits on the cheeks and the jaw drop under the chin.
+- **Sound.** Each stinger gains a synthesised tonal shriek shaped like the reference measurement: two tones about a major
+  third apart near 1 kHz that beat, instant attack, ~1.3 s hold, ~2.5 s decay, pitch sagging as it dies (`shriek()` in
+  `scripts/build-sfx.py`). Measured: tonal peaks at 1021 / 978 / 1147 Hz in the three stingers.
+
 ## Exhibition pacing
 
 The game is for a booth: fast-ish, fun, unforgettable, without boring a visitor or overwhelming them at the start. Threat tiers now start at 6 s (UNEASY), 16 s (DANGER) and 35 s (CRITICAL); the Director decides every 3 s; and a Knowledge Base rule (SCARE-DUE) makes sure a jumpscare comes at least every 11 s once past CALM (teasers step aside; the Director still chooses between the scares, the Watcher and waiting). Measured over 16 simulated runs: footsteps behind you at 2 s, the Watcher at 8-17 s, the **first jumpscare at 17-26 s**, the **climax at 35-71 s in 16 of 16 runs** (most at 35-44 s), and **3 jumpscares in the first minute of every run**.

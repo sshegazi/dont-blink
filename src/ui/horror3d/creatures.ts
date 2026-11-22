@@ -171,13 +171,19 @@ export function poseCrawler(c: Crawler, t: number, speed: number, twitch = 0) {
   c.jaw.rotation.x = 0.15 + speed * 0.5 + (twitch ? Math.abs(Math.sin(t * 11)) * 0.3 * twitch : 0);
 }
 
-export interface Face { root: THREE.Group; uniforms: { uJaw: { value: number }; uEyes: { value: number } } }
+export interface Face {
+  root: THREE.Group;
+  /** uJaw: the jaw drops; uEyes: black pits; uGrin: a smile stretched past the cheeks, full of needle teeth; uSpread: eyes too big and too far apart. */
+  uniforms: { uJaw: { value: number }; uEyes: { value: number }; uGrin: { value: number }; uSpread: { value: number } };
+}
 
 /**
  * The head scan, centred and scaled to a real head (about 0.26 m), with a vertex/fragment patch:
  * vertices below the mouth line are pulled down by uJaw (the jaw opening past what is possible),
  * and fragments near the eye sockets turn black by uEyes. A black cavity sits behind the mouth so
- * the opening shows darkness.
+ * the opening shows darkness. uGrin stretches the lip line outward and lifts its corners toward the
+ * cheeks, and draws a black gap along it lined with needle teeth (computed in the original head
+ * coordinates, so the teeth bend with the grin). uSpread makes the eye pits bigger and further apart.
  */
 export function buildFace(geometry: THREE.BufferGeometry, map: THREE.Texture | null, tint = 0xcbbfb0): Face {
   const g = geometry.clone();
@@ -191,35 +197,129 @@ export function buildFace(geometry: THREE.BufferGeometry, map: THREE.Texture | n
   g.computeBoundingBox();
   const front = g.boundingBox!.max.z;
   // Landmarks in the normalised head (measured on the scan, see tests/horror3d notes).
-  const mouthY = -0.045, eyeY = 0.022, eyeX = 0.032;
-  const uniforms = { uJaw: { value: 0 }, uEyes: { value: 1 } };
+  const mouthY = -0.0075, eyeY = 0.05, eyeX = 0.021; // lip gap and eye centres (profile measured on the mesh; chin at -0.02, nose tip 0.04)
+  const uniforms = { uJaw: { value: 0 }, uEyes: { value: 1 }, uGrin: { value: 0 }, uSpread: { value: 0 } };
   const mat = new THREE.MeshStandardMaterial({ map: map ?? undefined, color: map ? 0xffffff : tint, roughness: 0.75, metalness: 0 });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uJaw = uniforms.uJaw;
     shader.uniforms.uEyes = uniforms.uEyes;
+    shader.uniforms.uGrin = uniforms.uGrin;
+    shader.uniforms.uSpread = uniforms.uSpread;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uJaw;\nvarying vec3 vHead;')
+      .replace('#include <common>', '#include <common>\nuniform float uJaw;\nuniform float uGrin;\nvarying vec3 vHead;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vHead = position;
         float below = clamp((${mouthY.toFixed(4)} - position.y) / 0.09, 0.0, 1.0);
         float frontness = smoothstep(${(front - 0.16).toFixed(4)}, ${front.toFixed(4)}, position.z);
         transformed.y -= uJaw * 0.11 * below * (0.35 + 0.65 * frontness);
         transformed.z += uJaw * 0.02 * below * frontness;
-        transformed.x *= 1.0 + uJaw * 0.18 * below;`);
+        transformed.x *= 1.0 + uJaw * 0.18 * below;
+        // the grin: the lip band stretches outward and its corners lift toward the cheeks
+        float band = exp(-pow((position.y - (${mouthY.toFixed(4)})) / 0.024, 2.0)) * frontness;
+        float xn = clamp(position.x / 0.04, -1.8, 1.8);
+        transformed.x += uGrin * 0.006 * xn * band;
+        transformed.y += uGrin * 0.008 * min(xn * xn, 2.6) * band;`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uEyes;\nvarying vec3 vHead;')
+      .replace('#include <common>', '#include <common>\nuniform float uEyes;\nuniform float uGrin;\nuniform float uSpread;\nuniform float uJaw;\nvarying vec3 vHead;')
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>
-        vec2 eL = vec2(-${eyeX.toFixed(4)}, ${eyeY.toFixed(4)}), eR = vec2(${eyeX.toFixed(4)}, ${eyeY.toFixed(4)});
+        float ex = ${eyeX.toFixed(4)};
+        vec2 eL = vec2(-ex, ${eyeY.toFixed(4)}), eR = vec2(ex, ${eyeY.toFixed(4)});
         float pit = min(length((vHead.xy - eL) * vec2(1.0, 1.35)), length((vHead.xy - eR) * vec2(1.0, 1.35)));
         float isFront = step(${(front - 0.07).toFixed(4)}, vHead.z);
-        float black = (1.0 - smoothstep(0.011, 0.02, pit)) * isFront * uEyes;
-        gl_FragColor.rgb *= 1.0 - black;`);
+        float rIn = 0.011, rOut = 0.02;
+        float black = (1.0 - smoothstep(rIn, rOut, pit)) * isFront * uEyes;
+        gl_FragColor.rgb *= 1.0 - black;
+`);
   };
   const head = new THREE.Mesh(g, mat);
-  const cavity = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 12), new THREE.MeshBasicMaterial({ color: 0x000000 }));
-  cavity.scale.set(0.8, 1.1, 0.5);
-  cavity.position.set(0, mouthY - 0.015, front - 0.05);
+  const cavity = new THREE.Mesh(new THREE.SphereGeometry(0.03, 16, 12), new THREE.MeshBasicMaterial({ color: 0x000000 }));
+  cavity.scale.set(0.9, 0.8, 0.5);
+  cavity.position.set(0, mouthY - 0.006, front - 0.03);
   const root = new THREE.Group();
   root.add(cavity, head);
+
+  // Painted overlays that sit on the skin: a grin far wider than a mouth, and eyes too big and too far apart.
+  const overlay = (tex: THREE.Texture, w: number, h: number, bend: number) => {
+    const geo = new THREE.PlaneGeometry(w, h, 24, 4);
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) { const x = pos.getX(i); pos.setZ(i, -bend * x * x); } // wrap around the face
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6 }));
+    m.renderOrder = 2;
+    return m;
+  };
+  const grin = overlay(GRIN_TEXTURE(), 0.1, 0.045, 14);
+  grin.position.set(0, mouthY + 0.004, front - 0.009);
+  const eyes = [-1, 1].map((side) => {
+    const e = overlay(EYE_TEXTURE(side), 0.026, 0.017, 0);
+    e.position.set(side * eyeX, eyeY, front - 0.019);
+    e.rotation.y = side * 0.3;
+    return e;
+  });
+  root.add(grin, ...eyes);
+  grin.onBeforeRender = () => {
+    const k = uniforms.uGrin.value;
+    grin.visible = k > 0.02;
+    grin.scale.set(0.55 + 0.45 * k, 0.75 + 0.9 * uniforms.uJaw.value, 1);
+    (grin.material as THREE.MeshBasicMaterial).opacity = Math.min(1, k * 1.6);
+  };
+  for (const [i, e] of eyes.entries()) {
+    const side = i === 0 ? -1 : 1;
+    e.onBeforeRender = () => {
+      const s = uniforms.uSpread.value;
+      e.visible = s > 0.02;
+      e.position.x = side * eyeX * (1 + 0.3 * s);
+      e.position.z = front - 0.019 - 0.006 * s; // wider set eyes sit further round the head
+      e.scale.setScalar(0.85 + 0.45 * s);
+      (e.material as THREE.MeshBasicMaterial).opacity = Math.min(1, s * 1.5);
+    };
+  }
   return { root, uniforms };
+}
+
+let grinTex: THREE.CanvasTexture | null = null;
+/** A crescent grin with two rows of needle teeth (drawn once, shared by every face). */
+function GRIN_TEXTURE(): THREE.CanvasTexture {
+  if (grinTex) return grinTex;
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const g = c.getContext('2d')!;
+  const L = 18, R = 494;
+  const u2 = (x: number) => Math.pow((x - 256) / 238, 2);
+  const top = (x: number) => 120 - 82 * u2(x);   // upper lip: the corners curl far up
+  const bot = (x: number) => 178 - 140 * u2(x);  // lower lip: meets the upper one high in the corners
+  // the mouth: corners curl far up toward the cheeks
+  g.beginPath();
+  for (let x = L; x <= R; x += 4) g.lineTo(x, top(x));
+  for (let x = R; x >= L; x -= 4) g.lineTo(x, bot(x));
+  g.closePath();
+  g.fillStyle = '#050101'; g.fill();
+  g.lineWidth = 5; g.strokeStyle = 'rgba(70,8,8,0.9)'; g.stroke(); // raw lips
+  // needle teeth: hanging from the top edge, rising from the bottom edge
+  g.fillStyle = '#efe8d6';
+  for (let x = L + 16; x < R - 10; x += 13) {
+    const t = top(x), b = bot(x), gap = b - t, len = Math.min(gap * 0.48, 34) * (0.75 + 0.25 * Math.sin(x * 1.7));
+    g.beginPath(); g.moveTo(x - 5, t + 1); g.lineTo(x + 5, t + 1); g.lineTo(x + 0.5, t + len); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(x - 1.5, b - 1); g.lineTo(x + 8.5, b - 1); g.lineTo(x + 3.5, b - len * 0.85); g.closePath(); g.fill();
+  }
+  grinTex = new THREE.CanvasTexture(c);
+  grinTex.colorSpace = THREE.SRGBColorSpace;
+  return grinTex;
+}
+
+const eyeTex: Partial<Record<number, THREE.CanvasTexture>> = {};
+/** A large black almond eye with a tiny glint, slightly tilted outward. */
+function EYE_TEXTURE(side: number): THREE.CanvasTexture {
+  if (eyeTex[side]) return eyeTex[side]!;
+  const c = document.createElement('canvas'); c.width = 256; c.height = 160;
+  const g = c.getContext('2d')!;
+  g.translate(128, 80); g.rotate(side * 0.18);
+  const grad = g.createRadialGradient(0, 0, 10, 0, 0, 120);
+  grad.addColorStop(0, '#000'); grad.addColorStop(0.75, '#020000'); grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad;
+  g.beginPath(); g.ellipse(0, 0, 118, 66, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(235,240,230,0.95)';
+  g.beginPath(); g.arc(-side * 22, -14, 7, 0, Math.PI * 2); g.fill();      // the glint: it is looking at you
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  eyeTex[side] = t;
+  return t;
 }
