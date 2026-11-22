@@ -91,6 +91,19 @@ export class GameStore {
     return this.go('REGISTRATION');
   }
 
+  /**
+   * Operator reset: back to the start screen with a clean slate, from any screen except a live run
+   * (cancel that first) and the elimination screen (let it finish).
+   */
+  returnToWelcome(): boolean {
+    const p = this.machine.phase;
+    if (p === 'ACTIVE' || p === 'ELIMINATED' || p === 'WELCOME') return false;
+    if (p === 'CALIBRATION' || p === 'COUNTDOWN') this.go('REGISTRATION');
+    this.stopwatch.reset();
+    this.update({ participant: '', survivalMs: 0, notice: '' });
+    return this.go('WELCOME');
+  }
+
   /** Freeze or unfreeze the survival timer (tracking lost / found). Only during a run. */
   setPaused(p: boolean): void {
     if (this.machine.phase !== 'ACTIVE' || this.snapshot.paused === p) return;

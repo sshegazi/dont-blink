@@ -147,7 +147,7 @@ describe('Performance Agent', () => {
     expect(s.agent.getSnapshot().last?.rank).toBe(2);
   });
   it('if saving fails the player still gets a result, and the error is visible', async () => {
-    const broken: ResultStore = { kind: 'indexeddb', all: async () => [], put: async () => { throw new Error('disk full'); }, clear: async () => {} };
+    const broken: ResultStore = { kind: 'indexeddb', all: async () => [], put: async () => { throw new Error('disk full'); }, delete: async () => {}, clear: async () => {} };
     const s = setup(broken);
     await s.run('s1', 'Ada', 9000);
     expect(s.agent.getSnapshot().last?.rank).toBe(1);

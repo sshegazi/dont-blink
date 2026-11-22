@@ -56,6 +56,8 @@ export interface OrchestratorSnapshot {
 export interface OrchestratorOptions {
   settings?: Settings['orchestrator'];
   newSessionId?: () => string;
+  /** Admin testing mode: a run still ends normally, but its report says it does not count. */
+  testing?: () => boolean;
 }
 
 const RANK: Record<ThreatLevel, number> = { CALM: 0, UNEASY: 1, DANGER: 2, CRITICAL: 3 };
@@ -98,18 +100,23 @@ export class Orchestrator {
   private snap!: OrchestratorSnapshot;
   private cfg: Settings['orchestrator'];
   private newSessionId: () => string;
+  private testing: () => boolean;
+  /** Why the next exit from ACTIVE happens, when it is not a blink or a tracking void. */
+  private pendingCause: TerminationCause | null = null;
   readonly coordinator: Coordinator;
 
   constructor(
     private game: GameStore,
     private vision: VisionControl,
     private clock: Clock = systemClock,
-    private lossBudgetMs = DEFAULT_SETTINGS.blink.lossBudgetMs,
+    /** Fixed loss budget (tests). Left out, the live value from settings is used, so Admin Mode can change it. */
+    private lossBudgetOverrideMs?: number,
     autoTick = true,
     opts: OrchestratorOptions = {},
   ) {
     this.cfg = opts.settings ?? DEFAULT_SETTINGS.orchestrator;
     this.newSessionId = opts.newSessionId ?? defaultSessionId;
+    this.testing = opts.testing ?? (() => false);
     const bus = game.bus;
 
     // ---- FAST PATH (unchanged since Phase 3) ----
@@ -125,7 +132,8 @@ export class Orchestrator {
       if (to === 'ACTIVE') this.beginRun();
       if (from === 'ACTIVE') {
         this.vision.disarm();
-        this.endRun(to === 'ELIMINATED' ? 'blink' : 'tracking_void');
+        this.endRun(to === 'ELIMINATED' ? 'blink' : (this.pendingCause ?? 'tracking_void'));
+        this.pendingCause = null;
       }
       if (to === 'ELIMINATED' || to === 'RESULT' || to === 'REGISTRATION' || to === 'WELCOME') this.vision.stop();
       this.publish();
@@ -175,8 +183,30 @@ export class Orchestrator {
     this.publish();
   }
 
-  /** Operator control (AI Control Center now, Admin Mode in a later phase). */
+  /** Operator control (AI Control Center and Admin Mode). */
   setHold(on: boolean): void { this.coordinator.setOperatorHold(on); }
+
+  /**
+   * Operator cancel. During a run: ends it with no score (cause admin_reset). On the sign-up, calibration,
+   * countdown and result screens: back to the start screen with a clean slate. Returns false when there is nothing to cancel. Never touches the blink path.
+   */
+  adminReset(): boolean {
+    const phase = this.game.getSnapshot().phase;
+    if (phase === 'ACTIVE') {
+      this.pendingCause = 'admin_reset';
+      this.voidSurvival = this.game.elapsedMs();
+      this.vision.disarm();
+      const ok = this.game.voidRun('The operator cancelled that run. Please try again.');
+      if (!ok) this.pendingCause = null;
+      return ok;
+    }
+    if (phase === 'ELIMINATED' || phase === 'WELCOME') return false; // the run is over: let it finish
+    this.vision.stop();
+    return this.game.returnToWelcome();
+  }
+
+  /** Loss budget per run: a fixed value in tests, the live setting in the app. */
+  private lossBudgetMs(): number { return this.lossBudgetOverrideMs ?? DEFAULT_SETTINGS.blink.lossBudgetMs; }
 
   /** Enforces the loss budget and runs the feed watchdog. Called by a timer in the browser, by hand in tests. */
   tick(): void {
@@ -188,7 +218,7 @@ export class Orchestrator {
         this.stalls++;
         this.run.feedStalls++;
         this.emitOwn(() => this.game.bus.emit('TRACKING_LOST', { reason: 'stalled' }));
-      } else if (snap.paused && this.lostAt !== null && this.lossTotal + (now - this.lostAt) >= this.lossBudgetMs) {
+      } else if (snap.paused && this.lostAt !== null && this.lossTotal + (now - this.lostAt) >= this.lossBudgetMs()) {
         this.voidSurvival = this.game.elapsedMs();
         this.vision.disarm();
         this.game.voidRun('Tracking was lost for too long, so that run did not count. Please try again.');
@@ -239,7 +269,7 @@ export class Orchestrator {
     const survivalMs = cause === 'blink' ? this.game.getSnapshot().survivalMs : this.voidSurvival;
     this.lastReport = {
       sessionId: this.session.id, participant: this.session.participant, cause,
-      survivalMs: Math.round(survivalMs), counts: cause === 'blink',
+      survivalMs: Math.round(survivalMs), counts: cause === 'blink' && !this.testing(),
       ...this.run, milestones: [...this.run.milestones], trackingLostMs: Math.round(this.lossTotal),
     };
     this.game.bus.emit('EXPERIMENT_TERMINATED', { sessionId: this.session.id, survivalMs: Math.round(survivalMs), cause });

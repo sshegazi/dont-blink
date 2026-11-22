@@ -16,7 +16,8 @@ Four agents (Vision, Game Director, Horror, Performance) coordinated by an Orche
 ## Layout
 - `src/core/`: events, eventBus, clock (monotonic), stateMachine, config
 - `src/agents/<agent>/`: one folder per agent
-- `src/ui/`: screens, controlCenter, admin, components
+- `src/admin/`: Admin Mode logic with no UI (PIN gate, settings spec and store, export/import, results search)
+- `src/ui/`: screens, controlCenter, admin, operator (second-screen window), components
 - `tests/`: Vitest (jsdom + fake-indexeddb)
 
 ## Conventions

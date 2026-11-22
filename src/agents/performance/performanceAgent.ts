@@ -1,5 +1,5 @@
 import type { EventBus } from '../../core/eventBus';
-import type { ResultStore } from './resultStore';
+import { sanitize, type ResultStore } from './resultStore';
 import {
   assess, leaderboard, participantKey, summarize, survivalCurve,
   type BoardRow, type RunAssessment, type StoredResult, type Summary,
@@ -23,7 +23,13 @@ export interface PerformanceSnapshot {
   /** The result of the run that just ended (null while saving, or if the run did not count). */
   last: SavedResult | null;
   saving: boolean;
+  /** Every stored result (the four allowed fields only), for Admin Mode's table and exports. */
+  all: StoredResult[];
+  /** True when the run that just ended was a test run (admin testing mode) and was not stored. */
+  testRun: boolean;
 }
+
+export interface ImportOutcome { added: number; duplicates: number }
 
 /**
  * Performance Agent: the system's memory of every subject, and its model of how long subjects last.
@@ -43,12 +49,14 @@ export class PerformanceAgent {
   private queue: Promise<void>;
   private listeners = new Set<() => void>();
   private snap!: PerformanceSnapshot;
-  private state = { ready: false, error: '', last: null as SavedResult | null, saving: false };
+  private state = { ready: false, error: '', last: null as SavedResult | null, saving: false, testRun: false };
 
   constructor(
     private bus: EventBus,
     store: ResultStore | Promise<ResultStore>,
     private wallClock: () => number = () => Date.now(),
+    /** Admin testing mode turns this off: the run is played but not stored or ranked. */
+    private shouldRecord: () => boolean = () => true,
   ) {
     this.recompute();
     this.queue = Promise.resolve(store)
@@ -63,12 +71,14 @@ export class PerformanceAgent {
     bus.on('EXPERIMENT_STARTED', ({ sessionId, participant }) => {
       this.names.set(sessionId, participant);
       this.state.last = null;
+      this.state.testRun = false;
       this.recompute();
     });
     bus.on('EXPERIMENT_TERMINATED', ({ sessionId, survivalMs, cause }) => {
       const name = this.names.get(sessionId) ?? '';
       this.names.delete(sessionId);
       if (cause !== 'blink') return; // voided runs and operator resets do not count
+      if (!this.shouldRecord()) { this.state.testRun = true; this.recompute(); return; } // testing mode
       this.save({ sessionId, name: name.trim() || 'Anonymous', survivalMs, timestamp: this.wallClock() });
     });
   }
@@ -79,13 +89,42 @@ export class PerformanceAgent {
   /** Resolves when every pending load and save has finished (tests, and Admin Mode later). */
   settled(): Promise<void> { return this.queue; }
 
-  /** Deletes every stored result. For Admin Mode (Phase 9). */
+  /** Deletes every stored result (Admin Mode). */
   clearAll(): Promise<void> {
     return this.enqueue(async () => {
       await this.store?.clear();
       this.results = [];
       this.state.last = null;
     });
+  }
+
+  /** Deletes one result, e.g. an offensive name (Admin Mode). */
+  deleteResult(sessionId: string): Promise<void> {
+    return this.enqueue(async () => {
+      await this.store?.delete(sessionId);
+      this.results = this.results.filter((r) => r.sessionId !== sessionId);
+      if (this.state.last?.sessionId === sessionId) this.state.last = null;
+    });
+  }
+
+  /**
+   * Adds results from a backup (Admin Mode). A session id that is already stored is left alone, so
+   * importing the same file twice changes nothing. Rows are cleaned down to the four allowed fields.
+   */
+  importResults(rows: readonly StoredResult[]): Promise<ImportOutcome> {
+    const out: ImportOutcome = { added: 0, duplicates: 0 };
+    const done = this.enqueue(async () => {
+      const have = new Set(this.results.map((r) => r.sessionId));
+      for (const raw of rows) {
+        const r = sanitize(raw);
+        if (have.has(r.sessionId)) { out.duplicates++; continue; }
+        await this.store?.put(r);
+        have.add(r.sessionId);
+        this.results = [...this.results, r];
+        out.added++;
+      }
+    });
+    return done.then(() => out);
   }
 
   private save(r: StoredResult): void {
@@ -127,6 +166,8 @@ export class PerformanceAgent {
       curve: survivalCurve(this.results),
       last: this.state.last,
       saving: this.state.saving,
+      all: this.results.map((r) => ({ ...r })),
+      testRun: this.state.testRun,
     };
     this.listeners.forEach((l) => l());
   }

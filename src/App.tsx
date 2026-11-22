@@ -12,24 +12,25 @@ import { Countdown } from './ui/screens/Countdown';
 import { Game } from './ui/screens/Game';
 import { Elimination } from './ui/screens/Elimination';
 import { Result } from './ui/screens/Result';
-import { KnowledgePanel } from './ui/controlCenter/KnowledgePanel';
-import { DirectorPanel } from './ui/controlCenter/DirectorPanel';
-import { HorrorPanel } from './ui/controlCenter/HorrorPanel';
-import { OrchestratorPanel } from './ui/controlCenter/OrchestratorPanel';
-import { PerformancePanel } from './ui/controlCenter/PerformancePanel';
-import { LiveRunPanel } from './ui/controlCenter/LiveRunPanel';
+import { ControlCenterView } from './ui/controlCenter/ControlCenter';
+import { AdminView } from './ui/admin/AdminView';
+import { MirrorHost } from './ui/operator/MirrorHost';
+import { mirror } from './ui/operator/mirror';
+import { useTestingMode } from './ui/hooks/useAdmin';
 import { HorrorLayer } from './ui/components/HorrorLayer';
 import './ui/sceneAssets'; // start preloading the monster art and sounds at app start
 
-/** Tiny hash router: "#/control" opens the AI Control Center, anything else is the player view. */
-function useRoute(): string {
+type Route = 'player' | 'control' | 'admin';
+
+/** Tiny hash router: "#/control" is the AI Control Center, "#/admin" is Admin Mode, anything else the player view. */
+function useRoute(): Route {
   const [hash, setHash] = useState(window.location.hash);
   useEffect(() => {
     const onChange = () => setHash(window.location.hash);
     window.addEventListener('hashchange', onChange);
     return () => window.removeEventListener('hashchange', onChange);
   }, []);
-  return hash.startsWith('#/control') ? 'control' : 'player';
+  return hash.startsWith('#/control') ? 'control' : hash.startsWith('#/admin') ? 'admin' : 'player';
 }
 
 function PlayerView({ phase }: { phase: GamePhase }) {
@@ -44,30 +45,6 @@ function PlayerView({ phase }: { phase: GamePhase }) {
   }
 }
 
-function ControlCenterView() {
-  return (
-    <main className="cc">
-      <header className="cc-head">
-        <h1 className="section-title">AI Control Center</h1>
-        <a className="btn btn-quiet" href="#/">Back to the experiment</a>
-      </header>
-      <h2 className="cc-section">Live run</h2>
-      <LiveRunPanel />
-      <h2 className="cc-section">Orchestrator: agents, coordination and run lifecycle</h2>
-      <OrchestratorPanel />
-      <h2 className="cc-section">Game Director: Minimax, Alpha-Beta and belief</h2>
-      <DirectorPanel />
-      <h2 className="cc-section">Knowledge-Based Agent</h2>
-      <KnowledgePanel />
-      <h2 className="cc-section">Horror Agent: execution and safety</h2>
-      <HorrorPanel />
-      <h2 className="cc-section">Performance Agent: results and the player-performance model</h2>
-      <PerformancePanel />
-      <p className="muted">Admin Mode and the demo simulation arrive in later phases.</p>
-    </main>
-  );
-}
-
 /** Development helper: step through the legal phases. Hidden in production builds. */
 function DevNav({ phase }: { phase: GamePhase }) {
   if (!import.meta.env.DEV) return null;
@@ -78,8 +55,14 @@ function DevNav({ phase }: { phase: GamePhase }) {
         <button key={next} className="devnav-btn" onClick={() => game.go(next)}>to {next.toLowerCase()}</button>
       ))}
       <a className="devnav-btn" href="#/control">control center</a>
+      <a className="devnav-btn" href="#/admin">admin</a>
     </nav>
   );
+}
+
+/** Always visible while testing mode is on, so a forgotten switch cannot silently drop a day of results. */
+function TestBadge() {
+  return useTestingMode() ? <div className="test-badge" role="status">TEST MODE: results are not saved</div> : null;
 }
 
 export function App() {
@@ -88,13 +71,23 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.effects = reducedEffects ? 'reduced' : 'full';
   }, [reducedEffects]);
+  // Operator shortcut: Ctrl+Alt+Shift+O opens the second-screen console without any button on the visitors' screen.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.altKey && e.shiftKey && e.code === 'KeyO' && !e.getModifierState('AltGraph')) { e.preventDefault(); mirror.open(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   return (
     <>
       <Scene />
-      {route === 'control' ? <ControlCenterView /> : <PlayerView phase={phase} />}
+      {route === 'control' ? <ControlCenterView /> : route === 'admin' ? <AdminView /> : <PlayerView phase={phase} />}
       <HorrorLayer />
       <OptionsBar />
       <DevNav phase={phase} />
+      <TestBadge />
+      <MirrorHost />
     </>
   );
 }

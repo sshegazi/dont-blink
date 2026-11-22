@@ -45,7 +45,7 @@ Why it matters: a frozen camera can never produce a blink, so without the watchd
 ## 4. Lifecycle
 
 - New session id per run; `EXPERIMENT_STARTED {sessionId, participant}`.
-- `EXPERIMENT_TERMINATED {sessionId, survivalMs, cause}` with cause `blink` or `tracking_void` (`admin_reset` is reserved for Admin Mode).
+- `EXPERIMENT_TERMINATED {sessionId, survivalMs, cause}` with cause `blink` or `tracking_void` (`admin_reset` is used by the operator's cancel in Admin Mode; it never produces a score).
 - A `RunReport` (survival, cause, whether it counts for the leaderboard, decisions, events played and cancelled, vetoes, tracking losses and lost time, feed stalls, peak threat, milestones). Phase 8 (Performance Agent) stores and ranks these.
 - **Milestones:** each time the threat tier rises, the run reaches "Experiment phase II / III / IV" (milestones, not victories; the run stays endless). The game screen shows it for 3.5 s with a slow fade.
 

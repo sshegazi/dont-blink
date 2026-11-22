@@ -7,6 +7,11 @@ import { createAudio } from './agents/horror/webAudioEngine';
 import { Orchestrator } from './orchestrator/orchestrator';
 import { PerformanceAgent } from './agents/performance/performanceAgent';
 import { openResultStore } from './agents/performance/resultStore';
+import { DEFAULT_SETTINGS } from './core/config';
+import { systemClock } from './core/clock';
+import { SettingsStore } from './admin/settingsStore';
+import { PinGate } from './admin/pinGate';
+import { browserKeyValueStore } from './admin/keyValueStore';
 
 /**
  * Wires the agents to the game once for the whole app.
@@ -16,6 +21,19 @@ import { openResultStore } from './agents/performance/resultStore';
  * before the Orchestrator ends the run. The Director reads the Knowledge Agent's inferred facts, so it
  * is created after it, and it only selects events; it cannot affect blink handling.
  */
+// ---- Admin Mode (Phase 9) ----------------------------------------------------------------
+// Saved settings are applied BEFORE any agent is built: a few agents copy a value when they start.
+const adminStorage = browserKeyValueStore();
+export const settings = new SettingsStore(DEFAULT_SETTINGS, adminStorage, {
+  canChange: () => game.getSnapshot().phase !== 'ACTIVE', // a run never changes its rules half way
+});
+export const settingsLoad = settings.load();
+game.setVolume(DEFAULT_SETTINGS.audio.masterVolume); // the game store was created before the saved volume was known
+/** The PIN screen in front of Admin Mode. */
+export const pinGate = new PinGate({ storage: adminStorage, clock: systemClock, defaultPin: () => DEFAULT_SETTINGS.admin.pin });
+/** Testing mode (set in Admin Mode, never saved): runs are played but not stored. */
+const testing = () => DEFAULT_SETTINGS.admin.testingMode;
+
 export const vision = new VisionAgent(game.bus);
 export const knowledge = new KnowledgeAgent(game.bus, () => game.elapsedMs(), game.getSnapshot().phase);
 export const director = new DirectorAgent(game.bus, () => game.elapsedMs(), () => knowledge.directorInputs());
@@ -28,9 +46,9 @@ export const horror = new HorrorAgent(game.bus, {
   audio,
   effects: () => ({ reduced: game.getSnapshot().reducedEffects || prefersReducedMotion() }),
 });
-export const orchestrator = new Orchestrator(game, vision);
+export const orchestrator = new Orchestrator(game, vision, undefined, undefined, true, { testing });
 /** Stores results on this laptop (IndexedDB) and models how long subjects last. */
-export const performanceAgent = new PerformanceAgent(game.bus, openResultStore());
+export const performanceAgent = new PerformanceAgent(game.bus, openResultStore(), undefined, () => !testing());
 
 // Agent registry: read-only probes the Orchestrator uses for the live status shown on screen.
 const running = () => game.getSnapshot().phase === 'ACTIVE';
@@ -91,3 +109,12 @@ game.subscribe(() => audio.setMaster(game.getSnapshot().volume));
 const unlockAudio = () => audio.unlock();
 window.addEventListener('pointerdown', unlockAudio);
 window.addEventListener('keydown', unlockAudio);
+
+// Admin changes that agents cannot pick up by themselves.
+let lastMasterVolume = DEFAULT_SETTINGS.audio.masterVolume;
+settings.subscribe(() => {
+  knowledge.reloadRules(); // difficulty boundaries are written into the rules when they are built
+  const a = DEFAULT_SETTINGS.audio;
+  if (a.masterVolume !== lastMasterVolume) { lastMasterVolume = a.masterVolume; game.setVolume(a.masterVolume); }
+  else game.setVolume(game.getSnapshot().volume); // re-applies the ceiling if it was lowered
+});

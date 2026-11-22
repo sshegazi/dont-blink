@@ -9,6 +9,8 @@ export interface ResultStore {
   all(): Promise<StoredResult[]>;
   /** Saves (or overwrites) by session id, so saving the same run twice cannot duplicate it. */
   put(r: StoredResult): Promise<void>;
+  /** Removes one result by session id. Removing one that is not there is not an error. */
+  delete(sessionId: string): Promise<void>;
   clear(): Promise<void>;
 }
 
@@ -22,6 +24,7 @@ export class MemoryResultStore implements ResultStore {
   private rows = new Map<string, StoredResult>();
   async all() { return [...this.rows.values()]; }
   async put(r: StoredResult) { const s = sanitize(r); this.rows.set(s.sessionId, s); }
+  async delete(sessionId: string) { this.rows.delete(sessionId); }
   async clear() { this.rows.clear(); }
 }
 
@@ -55,6 +58,10 @@ export class IndexedDBResultStore implements ResultStore {
 
   async put(r: StoredResult): Promise<void> {
     await this.tx('readwrite', (s) => s.put(sanitize(r)));
+  }
+
+  async delete(sessionId: string): Promise<void> {
+    await this.tx('readwrite', (s) => s.delete(sessionId));
   }
 
   async clear(): Promise<void> {

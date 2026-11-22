@@ -57,23 +57,35 @@ export interface Settings {
   admin: { pin: string; testingMode: boolean };
 }
 
-export const DEFAULT_SETTINGS: Settings = {
-  blink: {
-    threshold: 0.5, minFrames: 2, minDurationMs: 60, trackingGraceMs: 400, settleFrames: 3,
-    openCeiling: 0.45, calibrationMs: 2500, calibrationMinSamples: 25, thresholdMargin: 0.25,
-    maxThreshold: 0.85, maxOffAxisYaw: 0.35, minFaceWidth: 0.2, maxFaceWidth: 0.65, lossBudgetMs: 5000,
-  },
-  audio: { masterVolume: 0.5, maxVolume: 0.8 },
-  horror: { intensityScale: 1, maxFlashesPerSecond: 3 },
-  difficulty: { tiers: [
-    { level: 'CALM', fromMs: 0 }, { level: 'UNEASY', fromMs: 15_000 },
-    { level: 'DANGER', fromMs: 40_000 }, { level: 'CRITICAL', fromMs: 75_000 },
-  ] },
-  director: { roundMs: 4000, firstDecisionMs: 3000, depthRounds: 3, epsilon: 0.2 },
-  orchestrator: { settleMs: 3000, recoveryMs: 3000, stallMs: 1500 },
-  climax: { stableTrackingMs: 10_000, repeatPenalty: 0.6 },
-  admin: { pin: '1234', testingMode: false },
-};
+/** CLAUDE.md hard rule 6. No setting, screen or import can raise the flash rate above this. */
+export const HARD_MAX_FLASHES_PER_SECOND = 3;
+
+/** A fresh copy of the factory values. Admin Mode compares against it and resets to it. */
+export function factorySettings(): Settings {
+  return {
+    blink: {
+      threshold: 0.5, minFrames: 2, minDurationMs: 60, trackingGraceMs: 400, settleFrames: 3,
+      openCeiling: 0.45, calibrationMs: 2500, calibrationMinSamples: 25, thresholdMargin: 0.25,
+      maxThreshold: 0.85, maxOffAxisYaw: 0.35, minFaceWidth: 0.2, maxFaceWidth: 0.65, lossBudgetMs: 5000,
+    },
+    audio: { masterVolume: 0.5, maxVolume: 0.8 },
+    horror: { intensityScale: 1, maxFlashesPerSecond: 3 },
+    difficulty: { tiers: [
+      { level: 'CALM', fromMs: 0 }, { level: 'UNEASY', fromMs: 15_000 },
+      { level: 'DANGER', fromMs: 40_000 }, { level: 'CRITICAL', fromMs: 75_000 },
+    ] },
+    director: { roundMs: 4000, firstDecisionMs: 3000, depthRounds: 3, epsilon: 0.2 },
+    orchestrator: { settleMs: 3000, recoveryMs: 3000, stallMs: 1500 },
+    climax: { stableTrackingMs: 10_000, repeatPenalty: 0.6 },
+    admin: { pin: '1234', testingMode: false },
+  };
+}
+
+/**
+ * The live settings. Agents read this object while they run, and Admin Mode changes it IN PLACE
+ * (never replaces the sub-objects), so a change reaches every agent that holds a reference.
+ */
+export const DEFAULT_SETTINGS: Settings = factorySettings();
 
 export function threatForSurvival(ms: number, s: Settings = DEFAULT_SETTINGS): ThreatLevel {
   let current: ThreatLevel = s.difficulty.tiers[0]!.level;
