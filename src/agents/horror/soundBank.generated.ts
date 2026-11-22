@@ -22,9 +22,9 @@ export const RECORDED = {
   whisper_rev: { ms: 7900, role: 'psych' },
   laugh_far: { ms: 6110, role: 'psych' },
   radio: { ms: 6000, role: 'psych' },
-  sting_crawler: { ms: 2600, role: 'sting' },
+  sting_crawler: { ms: 3600, role: 'sting' },
   sting_face: { ms: 3600, role: 'sting' },
-  sting_approach: { ms: 4030, role: 'sting' },
+  sting_approach: { ms: 4200, role: 'sting' },
   sting_short: { ms: 1600, role: 'sting' },
   bass_hit: { ms: 2600, role: 'sting' },
 } as const;

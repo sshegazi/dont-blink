@@ -15,6 +15,7 @@ import { POST_VERTEX, POST_FRAGMENT } from './post';
  */
 export interface FeedState { scene: SceneState; visuals: readonly ActiveVisual[]; paused: boolean }
 
+const CLING_UP = new THREE.Vector3(0, -0.78, 0.62).normalize();
 const CORRIDOR = { width: 2.6, height: 2.8, length: 30 };
 /** Where the Watcher stands for each distance (0 = not there). */
 const WATCHER_AT: readonly { z: number; x: number; tilt: number }[] = [
@@ -42,6 +43,7 @@ export class HorrorEngine {
   private watcher: Watcher;
   private tall: Watcher;
   private shadow: Watcher;
+  private cling: Watcher;
   private crawler: Crawler;
   private face: Face | null = null;
   private fallbackFace: THREE.Group;
@@ -80,13 +82,14 @@ export class HorrorEngine {
     this.watcher = buildWatcher(pale, black, 2.4, gown);
     this.tall = buildWatcher(grey, black, 3.0);
     this.shadow = buildWatcher(black, black, 2.5, black);
+    this.cling = buildWatcher(new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.9, emissive: 0x4a463e }), black, 2.0);
     const hide = new THREE.MeshStandardMaterial({ color: 0x9a8f7c, roughness: 0.5, metalness: 0.05 }); // sickly, wet
     const bone = new THREE.MeshStandardMaterial({ color: 0xe8e0c8, roughness: 0.4 });
     this.crawler = buildCrawler(hide, black, bone);
     this.crawler.root.scale.setScalar(1.5);
     this.fallbackFace = buildWatcher(pale, black, 2.4).head;
     this.fallbackFace.scale.setScalar(1.6);
-    for (const o of [this.watcher.root, this.tall.root, this.shadow.root, this.crawler.root, this.fallbackFace]) { o.visible = false; this.scene.add(o); }
+    for (const o of [this.watcher.root, this.tall.root, this.shadow.root, this.cling.root, this.crawler.root, this.fallbackFace]) { o.visible = false; this.scene.add(o); }
 
     this.cam1.position.set(0.85, 2.3, 1.2);
     this.cam1.lookAt(-0.15, 1.3, -20);
@@ -249,6 +252,7 @@ export class HorrorEngine {
     const approach = this.active('approach');
     const unfold = this.active('unfold');
     const silhouette = this.active('silhouette');
+    const cling = this.active('cling');
     const blackout = this.active('blackout');
     const glitch = this.active('glitch');
     const jolt = this.active('jolt');
@@ -292,7 +296,11 @@ export class HorrorEngine {
       w.root.lookAt(this.cam1.position.x, 0, this.cam1.position.z);
       // the closer it is, the more it seems to breathe
       w.body.scale.y = 1 + Math.sin(time * 1.3) * 0.004 * scene.watcher;
-      if (this.watcherFace) this.watcherFace.uniforms.uJaw.value = 0.05 * scene.watcher;
+      if (this.watcherFace) {
+        // it smiles a little more each time it is closer
+        const u = this.watcherFace.uniforms;
+        u.uJaw.value = 0.04 * scene.watcher; u.uGrin.value = 0.2 * scene.watcher; u.uSpread.value = 0.15 * scene.watcher;
+      }
       if (approach && approach.v.variant === 'full') {
         // it is in the lens
         const p = Math.min(1, approach.t / 220);
@@ -300,7 +308,12 @@ export class HorrorEngine {
         const from = new THREE.Vector3(at.x, 0, at.z);
         w.root.position.lerpVectors(from, new THREE.Vector3(target.x, this.cam1.position.y - 2.2 * 1.02, target.z), p * p);
         w.head.rotation.set(0.05, 0, -0.25 + Math.sin(time * 40) * 0.05);
-        if (this.watcherFace) this.watcherFace.uniforms.uJaw.value = Math.min(1, approach.t / 300);
+        if (this.watcherFace) {
+          // in the lens: the grin splits open, the eyes too wide
+          const u = this.watcherFace.uniforms, k = Math.min(1, approach.t / 300);
+          u.uGrin.value = 1; u.uJaw.value = 0.55 * k; u.uSpread.value = 1;
+        }
+        w.head.rotateZ(-0.35); // the head tilts as it comes in
         this.ir.intensity = 0.8;
       }
     }
@@ -318,6 +331,19 @@ export class HorrorEngine {
     }
 
     // ---- the silhouette in the flashes -----------------------------------------
+    // ---- something clinging high in the corner (never announced; you may not even see it) ----
+    this.cling.root.visible = !!cling;
+    if (cling) {
+      // spread down the LEFT wall (the camera hangs on the right, so it sees this wall face-on), feet up near the
+      // ceiling, head lower and toward you, and the head turned to stare straight down the lens
+      const up = CLING_UP, front = new THREE.Vector3(1, 0, 0), right = new THREE.Vector3().crossVectors(up, front);
+      this.cling.root.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, front));
+      this.cling.root.position.set(-1.18, 2.08, -3.3).addScaledVector(up, -1.65);
+      this.cling.root.updateMatrixWorld(true);
+      this.cling.head.lookAt(this.cam1.position);
+      this.cling.head.rotateZ(0.5 + Math.sin(time * 0.8) * 0.12);
+    }
+
     this.shadow.root.visible = !!silhouette;
     if (silhouette) {
       this.shadow.root.position.set(-0.2, 0, -8.5);
@@ -348,7 +374,7 @@ export class HorrorEngine {
           c.root.rotation.set(0, Math.PI, 0); // the head is built along -Z: turn it to face the camera
         }
         poseCrawler(c, s, 0.4 + 0.6 * p);
-        if (this.crawlerFace) { this.crawlerFace.root.rotation.set(0, Math.PI, Math.PI); this.crawlerFace.uniforms.uJaw.value = 0.3 + 0.4 * p; }
+        if (this.crawlerFace) { this.crawlerFace.root.rotation.set(0, Math.PI, Math.PI); this.crawlerFace.uniforms.uJaw.value = 0.3 + 0.4 * p; this.crawlerFace.uniforms.uGrin.value = 0.5; this.crawlerFace.uniforms.uSpread.value = 0.6; }
       } else {
         // it drops into the lens, mouth open
         // orient it facing the lens, rearing up, then move it so its HEAD sits right in front of the lens
@@ -358,7 +384,7 @@ export class HorrorEngine {
         c.root.rotateX(-0.25);
         poseCrawler(c, s, 1, 1);
         c.jaw.rotation.x = 1.1;
-        if (this.crawlerFace) this.crawlerFace.uniforms.uJaw.value = 1;
+        if (this.crawlerFace) { this.crawlerFace.uniforms.uJaw.value = 1; this.crawlerFace.uniforms.uGrin.value = 0.8; this.crawlerFace.uniforms.uSpread.value = 1; }
         c.root.updateMatrixWorld(true);
         const headAt = new THREE.Vector3(); c.head.getWorldPosition(headAt);
         const want = this.cam1.position.clone().add(forward.clone().multiplyScalar(0.95));
@@ -393,8 +419,14 @@ export class HorrorEngine {
       const p = this.cam1.position.clone().add(forward.clone().multiplyScalar(dist));
       faceObj.position.set(p.x, p.y - 0.03, p.z);
       faceObj.lookAt(this.cam1.position);
-      faceObj.rotateZ(scream ? Math.sin(time * 45) * 0.04 : 0.18 + Math.sin(time * 0.6) * 0.03);
-      if (face) face.uniforms.uJaw.value = scream ? Math.min(full ? 1 : 0.35, (lowlight.t - 3900) / 260) : 0.12 + Math.sin(time * 0.9) * 0.04;
+      faceObj.rotateZ(scream ? 0.38 + Math.sin(time * 45) * 0.04 : 0.18 + Math.sin(time * 0.6) * 0.03); // the head tilts as it lunges
+      if (face) {
+        // it is smiling at you in the dark, wider as the image creeps up; then the grin splits open
+        const u = face.uniforms, reveal = Math.min(1, lowlight.t / 3600);
+        u.uGrin.value = scream ? 1 : 0.35 + 0.65 * reveal;
+        u.uSpread.value = scream ? 1 : 0.5 * reveal;
+        u.uJaw.value = scream ? Math.min(full ? 0.75 : 0.3, (lowlight.t - 3900) / 260) : 0.06 + Math.sin(time * 0.9) * 0.02;
+      }
       this.ir.intensity = 1.2;
     }
 

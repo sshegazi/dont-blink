@@ -25,7 +25,8 @@ export type VisualEffect =
   | 'crawler'    // the crawler comes along the ceiling and drops at the camera
   | 'lowlight'   // darkness, LOW LIGHT, the exposure creeps up: the Face is right there
   | 'approach'   // the Watcher lunges into the lens (climax)
-  | 'scare';     // the colour breaks: the held, full-screen jumpscare frame (smeared, posterized, red)
+  | 'scare'      // the colour breaks: the held, full-screen jumpscare frame (smeared, posterized, red)
+  | 'cling';     // a tall thin figure clings high in the corner of the corridor, unannounced
 
 import { RECORDED, type RecordedId } from './soundBank.generated';
 
@@ -128,6 +129,7 @@ export const HORROR_SCRIPTS: Readonly<Record<string, Script>> = {
   ] },
   darken: { cues: [
     { kind: 'scene', atMs: 0, dark: 0.55 },
+    v('cling', 600, 3200),
     a('wind', 0, 4000, 0.3),
     p('pipe_groan', 300, 3600, 0.5, 'far_left'),
   ] },

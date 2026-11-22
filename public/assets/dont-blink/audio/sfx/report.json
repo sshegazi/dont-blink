@@ -127,20 +127,20 @@
  },
  "sting_crawler": {
   "role": "sting",
-  "seconds": 2.6,
-  "lufs": -13.7,
+  "seconds": 3.6,
+  "lufs": -14.7,
   "peak_db": -1.5
  },
  "sting_face": {
   "role": "sting",
   "seconds": 3.6,
-  "lufs": -11.1,
+  "lufs": -11.5,
   "peak_db": -1.5
  },
  "sting_approach": {
   "role": "sting",
-  "seconds": 4.03,
-  "lufs": -13.2,
+  "seconds": 4.2,
+  "lufs": -13.6,
   "peak_db": -1.5
  },
  "sting_short": {
