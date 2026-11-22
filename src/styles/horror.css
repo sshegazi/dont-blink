@@ -1,124 +1,45 @@
-/* Horror Agent visuals (Phase 6).
-   Safety: the ONLY sudden brightness jumps are .hx-flash elements, and the Horror Agent only
-   renders those when the flash limiter allows it. Everything else changes slowly or keeps its
-   average brightness flat. The .hx-soft variant (reduce effects / denied flash) has no flashes,
-   no shaking and no fast motion. */
+/* Glass room (Phase 8.5). Five aligned 1600x900 layers in one letterboxed 16:9 box.
+   Safety: nothing here flashes. The contact pose appears on the impact (a pose change, not a
+   brightness jump); the jolt is a few pixels of movement and is skipped for reduced effects. */
 
-.horror-layer { position: fixed; inset: 0; z-index: 40; pointer-events: none; overflow: hidden; }
-.hx { position: absolute; inset: 0; animation-duration: var(--d); animation-fill-mode: both; }
+.game-room { position: fixed; inset: 0; z-index: 1; display: grid; place-items: center; background: #000; overflow: hidden; }
+.glass-frame { position: relative; width: min(100vw, calc(100vh * 16 / 9)); aspect-ratio: 16 / 9; }
+.glass-room { position: absolute; inset: 0; overflow: hidden; background: #050505; }
+.gl { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; user-select: none; }
 
-/* Single flash: one rise and one fall, ~200 ms. */
-.hx-flash { position: absolute; inset: 0; background: #f2efe6; animation: hx-flash 220ms ease-out both; }
-.hx-flash-red { background: #b3140c; }
-@keyframes hx-flash { 0% { opacity: 0; } 15% { opacity: 0.85; } 100% { opacity: 0; } }
+.gl-lamp { opacity: 0; transition: opacity 0.45s ease-out; }
+.gl-lamp.on { opacity: 1; transition: opacity 0.25s ease-in; }
+.gl-listening { opacity: 0; transition: opacity 0.8s ease-out; }
+.gl-listening.on { opacity: 1; transition: opacity 2.4s ease-in; }        /* she arrives slowly */
+.gl-contact { opacity: 0; transition: opacity 0.8s ease-out; }
+.gl-contact.on { opacity: 1; transition: opacity 70ms linear; }          /* on the impact */
+.gl-mist { opacity: 0; animation: gl-mist 14s ease-out forwards; }
+@keyframes gl-mist { 0% { opacity: 0; } 6% { opacity: var(--mist); } 100% { opacity: calc(var(--mist) * 0.35); } }
+.gl-grade { background: radial-gradient(ellipse 75% 70% at 50% 48%, transparent 55%, rgba(0, 0, 0, 0.45) 100%); }
 
-/* Shadow: a tall figure drifts through the room, left to right, half seen against a cold haze
-   (without the haze a black figure on a black room is invisible). */
-.hx-shadow { background: radial-gradient(ellipse 45% 60% at 35% 70%, rgba(120, 132, 138, 0.16), transparent 70%);
-  animation-name: hx-fade-in-out; }
-.hx-shadow .hx-figure { position: absolute; bottom: 4%; height: 78%; left: 0; opacity: 0;
-  animation: hx-walk var(--d) linear both; }
-@keyframes hx-walk {
-  0% { transform: translateX(8vw); opacity: 0; }
-  20% { opacity: 0.85; }
-  80% { opacity: 0.85; }
-  100% { transform: translateX(52vw); opacity: 0; }
-}
-.hx-shadow.hx-soft .hx-figure { animation-name: hx-walk-soft; }
-@keyframes hx-walk-soft { 0%, 100% { transform: translateX(30vw); opacity: 0; } 50% { opacity: 0.55; } }
+.glass-jolt { animation: gl-jolt 350ms ease-out; }
+@keyframes gl-jolt { 0% { transform: translate(0, 0); } 20% { transform: translate(3px, -2px); } 45% { transform: translate(-2px, 1px); }
+  70% { transform: translate(1px, 0); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .glass-jolt { animation: none; } .gl-listening.on { transition-duration: 3.5s; } }
 
-/* Static */
-.hx-static { animation-name: hx-fade-in-out; }
-.hx-noise { width: 100%; height: 100%; image-rendering: pixelated; opacity: 0.32; mix-blend-mode: screen; }
-.hx-static.hx-soft .hx-noise { opacity: 0.12; }
-@keyframes hx-fade-in-out { 0% { opacity: 0; } 12% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; } }
+/* HUD: small, out of the way, only what the player can act on. */
+.hud-timer { position: absolute; top: 2.4%; left: 2%; margin: 0; z-index: 3; font: 500 clamp(0.85rem, 1.35vw, 1.35rem) var(--font-mono);
+  letter-spacing: 0.08em; color: rgba(232, 228, 218, 0.78); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9); }
+.hud-paused { color: #f0b347; }
+.hud-milestone { position: absolute; top: 6.6%; left: 2%; margin: 0; z-index: 3; font: 400 clamp(0.65rem, 0.9vw, 0.9rem) var(--font-mono);
+  letter-spacing: 0.22em; text-transform: uppercase; color: rgba(232, 228, 218, 0.7); animation: milestone 3.5s ease-in-out both; }
+.hud-alert, .hud-hint { position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); z-index: 3; margin: 0;
+  max-width: 60%; text-align: center; font: 400 clamp(0.8rem, 1.1vw, 1.05rem) var(--font-mono); }
+.hud-alert { padding: 0.7rem 1.1rem; background: rgba(0, 0, 0, 0.78); border: 1px solid rgba(224, 54, 44, 0.65); color: #eee6df; }
+.hud-alert b { color: #f0b347; font-weight: 500; }
+.hud-hint { padding: 0.4rem 0.9rem; background: rgba(0, 0, 0, 0.55); color: rgba(232, 228, 218, 0.85); }
+.dev-blink { position: fixed; right: 1rem; bottom: 3.4rem; z-index: 50; margin: 0; }
 
-/* Eye in the corner */
-.hx-eye { inset: auto; width: clamp(90px, 11vw, 170px); animation: none; }
-.hx-corner-0 { top: 6%; left: 3%; }
-.hx-corner-1 { top: 6%; right: 26%; }
-.hx-corner-2 { bottom: 10%; left: 3%; }
-.hx-corner-3 { bottom: 12%; right: 27%; }
-.hx-watch { width: 100%; transform-origin: center; animation: hx-open var(--d) ease-in-out both;
-  filter: drop-shadow(0 0 10px rgba(0, 0, 0, 0.9)); }
-@keyframes hx-open { 0% { transform: scaleY(0.02); opacity: 0; } 15% { transform: scaleY(1); opacity: 0.9; }
-  85% { transform: scaleY(1); opacity: 0.9; } 100% { transform: scaleY(0.02); opacity: 0; } }
-.hx-watch-iris { animation: hx-look var(--d) ease-in-out both; }
-@keyframes hx-look { 0%, 25% { transform: translateX(0); } 40% { transform: translateX(-14px); }
-  60% { transform: translateX(10px); } 75%, 100% { transform: translateX(3px); } }
-.hx-eye.hx-soft .hx-watch-iris { animation: none; }
+/* The camera keeps running in the page but is invisible (a removed video element would pause). */
+.hidden-camera { position: fixed; left: 0; top: 0; width: 2px; height: 2px; overflow: hidden; opacity: 0; pointer-events: none; z-index: -1; }
 
-/* Atmosphere change: the light drains and turns cold. Slow by design (no soft variant needed). */
-.hx-dim { background: radial-gradient(ellipse at 40% 45%, rgba(8, 12, 18, 0.35), rgba(2, 3, 5, 0.85));
-  animation-name: hx-dim; animation-timing-function: ease-in-out; }
-@keyframes hx-dim { 0% { opacity: 0; } 30% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
-[data-horror~='dim'] .big-eye { filter: grayscale(1) brightness(0.6); transition: filter 1.2s; }
-
-/* Creepy face */
-.hx-face { display: grid; place-items: center; animation: none; }
-.hx-face .hx-face-svg { width: clamp(180px, 22vw, 340px); opacity: 0; transform: translateX(-12vw);
-  animation: hx-face var(--d) ease-out both; filter: drop-shadow(0 0 30px rgba(0, 0, 0, 0.95)); }
-@keyframes hx-face { 0% { opacity: 0; transform: translateX(-12vw) scale(0.92); } 10% { opacity: 0.92; }
-  30% { transform: translateX(-12vw) translateY(-3px) scale(1); } 45% { transform: translateX(-12vw) translateY(2px) scale(1.02); }
-  80% { opacity: 0.92; } 100% { opacity: 0; transform: translateX(-12vw) scale(1.04); } }
-.hx-face.hx-soft .hx-face-svg { animation-name: hx-face-soft; }
-@keyframes hx-face-soft { 0%, 100% { opacity: 0; transform: translateX(-12vw); } 40%, 70% { opacity: 0.6; transform: translateX(-12vw); } }
-
-/* Screen distortion: horizontal tears plus a shifting game view. Brightness never changes. */
-.hx-tear { animation: none; }
-.hx-tear i { position: absolute; left: 0; right: 0; height: 7%; background: rgba(140, 150, 145, 0.07);
-  backdrop-filter: blur(1px) hue-rotate(60deg); animation: hx-tear var(--d) steps(9) both; }
-.hx-tear i:nth-child(1) { top: 18%; }
-.hx-tear i:nth-child(2) { top: 47%; height: 4%; animation-delay: -0.4s; }
-.hx-tear i:nth-child(3) { top: 73%; height: 9%; animation-delay: -0.9s; }
-@keyframes hx-tear { 0% { transform: translateX(0); } 20% { transform: translateX(-4%); } 40% { transform: translateX(6%); }
-  60% { transform: translateX(-2%); } 80% { transform: translateX(3%); } 100% { transform: translateX(0); } }
-[data-horror~='distort-full'] .game { animation: hx-shift 0.5s steps(4) infinite; }
-@keyframes hx-shift { 0% { transform: translate(0, 0) skewX(0); } 25% { transform: translate(-6px, 1px) skewX(0.6deg); }
-  50% { transform: translate(4px, -1px) skewX(-0.4deg); } 75% { transform: translate(-2px, 0) skewX(0.3deg); } 100% { transform: none; } }
-.hx-tear.hx-soft i { animation: none; opacity: 0.6; }
-[data-horror~='distort-soft'] .game { filter: blur(1.2px); transition: filter 0.6s; }
-
-/* Red warning */
-.hx-red { background: radial-gradient(ellipse at center, transparent 45%, rgba(150, 12, 8, 0.55) 100%);
-  animation: hx-red var(--d) ease-out both; display: grid; place-items: start center; }
-@keyframes hx-red { 0% { opacity: 0; } 10% { opacity: 1; } 100% { opacity: 0; } }
-.hx-red.hx-soft { animation-name: hx-fade-in-out; background: radial-gradient(ellipse at center, transparent 55%, rgba(120, 10, 8, 0.35) 100%); }
-.hx-red-text { margin: 9vh 0 0; font: 800 clamp(1.4rem, 3vw, 2.6rem) var(--font-display); letter-spacing: 0.18em;
-  text-transform: uppercase; color: #e8d9d6; text-shadow: 0 0 18px rgba(179, 20, 12, 0.9); }
-.hx-red + .hx-red .hx-red-text { display: none; }
-
-/* Fake system error */
-.hx-error { display: grid; place-items: center; animation: hx-pop var(--d) ease-out both; }
-@keyframes hx-pop { 0% { opacity: 0; transform: scale(0.96); } 6% { opacity: 1; transform: scale(1); } 92% { opacity: 1; } 100% { opacity: 0; } }
-.hx-window { width: min(440px, 80vw); margin-right: 20vw; background: #c9c6be; color: #111; border: 2px solid #f4f2ec;
-  border-right-color: #4a4843; border-bottom-color: #4a4843; box-shadow: 8px 8px 0 rgba(0, 0, 0, 0.6); font: 0.85rem/1.4 var(--font-mono); }
-.hx-window-title { display: flex; justify-content: space-between; padding: 0.2rem 0.5rem; background: #5c1410; color: #f1e9e6; font-weight: 500; }
-.hx-window-body { padding: 0.8rem 1rem 1rem; }
-.hx-window-body p { margin: 0 0 0.6rem; }
-.hx-progress { height: 12px; border: 1px solid #4a4843; background: #e9e6df; margin-bottom: 0.6rem; }
-.hx-progress span { display: block; height: 100%; width: 0; background: #5c1410; animation: hx-progress var(--d) steps(12) both; }
-@keyframes hx-progress { 0% { width: 0; } 70% { width: 83%; } 100% { width: 31%; } }
-.hx-garble { color: #5c1410; }
-.hx-error.hx-soft { animation-name: hx-fade-in-out; }
-
-/* Jumpscare */
-.hx-scare { display: grid; place-items: center; background: rgba(0, 0, 0, 0.92); animation: hx-scare-bg var(--d) ease-out both; }
-@keyframes hx-scare-bg { 0% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
-.hx-scare .hx-face-svg { height: 108vh; animation: hx-lunge var(--d) cubic-bezier(0.1, 0.9, 0.2, 1) both; }
-@keyframes hx-lunge { 0% { transform: scale(0.55); } 12% { transform: scale(1.1) translate(3px, -2px); } 20% { transform: scale(1.08) translate(-3px, 2px); }
-  28% { transform: scale(1.1) translate(2px, 0); } 100% { transform: scale(1.14); } }
-.hx-scare.hx-soft { background: rgba(0, 0, 0, 0.75); animation-name: hx-fade-in-out; }
-.hx-scare.hx-soft .hx-face-svg { height: 70vh; animation: hx-face-soft-center var(--d) ease-in-out both; }
-@keyframes hx-face-soft-center { 0%, 100% { opacity: 0; } 35%, 75% { opacity: 0.8; } }
-
-/* The OS-level "reduce motion" setting gets the soft behavior even if a full variant slipped through. */
-@media (prefers-reduced-motion: reduce) {
-  .hx *, .hx { animation-timing-function: ease-in-out !important; }
-  [data-horror~='distort-full'] .game { animation: none; }
-  .hx-scare .hx-face-svg, .hx-face .hx-face-svg { animation-name: hx-face-soft-center; }
-  .hx-flash { display: none; }
-}
+/* Control Center room view */
+.glass-preview { width: 100%; max-width: 960px; margin: 0 0 1rem; border: 1px solid var(--moss); }
 
 /* Control Center panel */
 .hp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.75rem; margin-bottom: 1rem; }

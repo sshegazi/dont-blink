@@ -45,42 +45,112 @@ describe('KnowledgeAgent: rule "threat increased -> re-evaluate the actions"', (
 
 describe('KnowledgeAgent: availability of horror events', () => {
   it('gates events by threat level', () => {
-    const { at } = setup();
+    const { clock, at } = setup();
     const calm = at(1000);
-    expect(calm.available).toContain('shadow');
-    expect(calm.available).not.toContain('jumpscare');
-    expect(calm.unavailable).toContainEqual({ event: 'jumpscare', reason: 'threat_too_low' });
-    expect(at(45_000).available).toContain('jumpscare');
+    expect(calm.available).toContain('caster');
+    expect(calm.available).not.toContain('close_contact');
+    expect(calm.unavailable).toContainEqual({ event: 'close_contact', reason: 'threat_too_low' });
+    clock.advance(11_000); // close contact also needs 10 s of stable tracking
+    expect(at(80_000).available).toContain('close_contact');
   });
   it('rule "recently executed -> temporarily unavailable": cooldown starts, then expires', () => {
     const { bus, clock, at } = setup();
     at(1000);
-    bus.emit('HORROR_EVENT_STARTED', { eventId: 'shadow', durationMs: 3000 });
-    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'shadow', cancelled: false });
-    expect(at(5000).unavailable).toContainEqual({ event: 'shadow', reason: 'cooldown' });
-    clock.advance(10_001); // shadow cooldown is 10 s
+    bus.emit('HORROR_EVENT_STARTED', { eventId: 'caster', durationMs: 3000 });
+    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'caster', cancelled: false });
+    clock.advance(2000);
+    expect(at(5000).unavailable).toContainEqual({ event: 'caster', reason: 'cooldown' });
+    clock.advance(12_001); // caster cooldown is 14 s
     const later = at(15_000);
-    expect(later.unavailable).not.toContainEqual({ event: 'shadow', reason: 'cooldown' });
-    expect(later.available).toContain('shadow');
+    expect(later.unavailable).not.toContainEqual({ event: 'caster', reason: 'cooldown' });
+    expect(later.available).toContain('caster');
   });
   it('no overlapping events: everything is unavailable while one is running', () => {
-    const { bus, at } = setup();
+    const { bus, clock, at } = setup();
     at(1000);
-    bus.emit('HORROR_EVENT_STARTED', { eventId: 'shadow', durationMs: 3000 });
+    bus.emit('HORROR_EVENT_STARTED', { eventId: 'caster', durationMs: 3000 });
     const s = at(1500);
     expect(s.available).toEqual([]);
     expect(s.unavailable.filter((u) => u.reason === 'busy').length).toBe(EVENT_FRAMES.length);
-    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'shadow', cancelled: false });
+    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'caster', cancelled: false });
+    clock.advance(2000); // past the caster's settle time
     expect(at(1600).available.length).toBeGreaterThan(0);
   });
   it('a cooldown is per event: other events stay available', () => {
-    const { bus, at } = setup();
+    const { bus, clock, at } = setup();
     at(1000);
-    bus.emit('HORROR_EVENT_STARTED', { eventId: 'shadow', durationMs: 3000 });
-    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'shadow', cancelled: false });
+    bus.emit('HORROR_EVENT_STARTED', { eventId: 'caster', durationMs: 3000 });
+    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'caster', cancelled: false });
+    clock.advance(2000);
     const s = at(5000);
     expect(s.available).toContain('whisper');
-    expect(s.available).not.toContain('shadow');
+    expect(s.available).not.toContain('caster');
+  });
+});
+
+describe('KnowledgeAgent: glass-room rules', () => {
+  const critical = () => { const k = setup(); k.clock.advance(11_000); k.at(80_000); return k; };
+  it('ROOM-SETTLING: after an event, nothing starts until its settle time has passed', () => {
+    const { bus, clock, at } = setup();
+    at(1000);
+    bus.emit('HORROR_EVENT_STARTED', { eventId: 'latch', durationMs: 2000 });
+    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'latch', cancelled: false }); // settle 2.5 s
+    clock.advance(1000);
+    const settling = at(4000);
+    expect(settling.available).toEqual([]);
+    expect(settling.unavailable.filter((u) => u.reason === 'room_settling')).toHaveLength(EVENT_FRAMES.length);
+    clock.advance(1600);
+    expect(at(5600).unavailable.some((u) => u.reason === 'room_settling')).toBe(false);
+  });
+  it('PANE-OCCUPIED: no sighting while the Hollow is already in the pane', () => {
+    const { bus, at } = critical();
+    bus.emit('SCENE_CHANGED', { pane: 'listening', lamp: 'normal', mist: 0 });
+    const s = at(81_000);
+    expect(s.unavailable).toContainEqual({ event: 'sighting_silent', reason: 'pane_occupied' });
+    expect(s.unavailable).toContainEqual({ event: 'sighting_breath', reason: 'pane_occupied' });
+  });
+  it('CLOSE-SPENT: close contact happens at most once per run, and is available again next run', () => {
+    const { bus, clock, at } = critical();
+    bus.emit('HORROR_EVENT_STARTED', { eventId: 'close_contact', durationMs: 4000 });
+    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'close_contact', cancelled: false });
+    clock.advance(30_000);
+    expect(at(110_000).unavailable).toContainEqual({ event: 'close_contact', reason: 'already_spent' });
+    bus.emit('PHASE_CHANGED', { from: 'RESULT', to: 'REGISTRATION' });
+    bus.emit('PHASE_CHANGED', { from: 'COUNTDOWN', to: 'ACTIVE' });
+    expect(at(0).unavailable).not.toContainEqual({ event: 'close_contact', reason: 'already_spent' });
+  });
+  it('NO-SNAP: contact cannot follow a sighting within 8 s', () => {
+    const { bus, clock, at } = critical();
+    bus.emit('SCENE_CHANGED', { pane: 'listening', lamp: 'normal', mist: 0 });
+    clock.advance(3000);
+    expect(at(83_000).unavailable).toContainEqual({ event: 'close_contact', reason: 'too_soon_after_sighting' });
+    clock.advance(5001);
+    expect(at(88_000).unavailable).not.toContainEqual({ event: 'close_contact', reason: 'too_soon_after_sighting' });
+  });
+  it('CLOSE-NEEDS-TRACKING: after a tracking loss, close contact waits for 10 s of stable tracking', () => {
+    const { bus, clock, at } = critical();
+    expect(at(80_500).available).toContain('close_contact');
+    bus.emit('TRACKING_LOST', { reason: 'no_face' });
+    bus.emit('FACE_DETECTED', { confidence: 1 });
+    clock.advance(4000);
+    expect(at(84_000).unavailable).toContainEqual({ event: 'close_contact', reason: 'tracking_unstable' });
+    clock.advance(6001);
+    expect(at(90_000).available).toContain('close_contact');
+  });
+  it('explains why: the pane rule can be traced to its facts', () => {
+    const { bus, agent, at } = critical();
+    bus.emit('SCENE_CHANGED', { pane: 'contact', lamp: 'dipped', mist: 1 });
+    at(81_000);
+    const w = agent.base.why('unavailable(sighting_silent,pane_occupied)')!;
+    expect(w.rule).toBe('PANE-OCCUPIED');
+    expect(w.because.map((b) => b.fact)).toEqual(expect.arrayContaining(['family(sighting_silent,sighting)', 'paneOccupied(true)']));
+  });
+  it('tells the Director the scene: pane and whether the close contact is spent', () => {
+    const { bus, at, agent } = critical();
+    bus.emit('SCENE_CHANGED', { pane: 'listening', lamp: 'normal', mist: 0 });
+    bus.emit('HORROR_EVENT_STARTED', { eventId: 'close_contact', durationMs: 4000 });
+    at(81_000);
+    expect(agent.directorInputs()).toMatchObject({ pane: 'listening', closeSpent: true });
   });
 });
 
@@ -179,14 +249,14 @@ describe('KnowledgeAgent: inspectability and reset', () => {
   it('forgets the previous participant when the session resets', () => {
     const { bus, clock, at } = setup();
     for (let i = 0; i < 4; i++) bus.emit('EYES_OPEN', { left: 0.4, right: 0.4, confidence: 1 });
-    bus.emit('HORROR_EVENT_STARTED', { eventId: 'shadow', durationMs: 3000 });
-    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'shadow', cancelled: false });
+    bus.emit('HORROR_EVENT_STARTED', { eventId: 'caster', durationMs: 3000 });
+    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'caster', cancelled: false });
     clock.advance(100);
     bus.emit('PHASE_CHANGED', { from: 'RESULT', to: 'REGISTRATION' });
     bus.emit('PHASE_CHANGED', { from: 'COUNTDOWN', to: 'ACTIVE' });
     const s = at(0);
     expect(s.strainSigns).toBe(0);
-    expect(s.unavailable).not.toContainEqual({ event: 'shadow', reason: 'cooldown' });
+    expect(s.unavailable).not.toContainEqual({ event: 'caster', reason: 'cooldown' });
   });
 });
 
@@ -194,9 +264,9 @@ describe('KnowledgeAgent: log readability', () => {
   it('summarises many simultaneous retractions in a single log line', () => {
     const { bus, at } = setup();
     at(1000);
-    bus.emit('HORROR_EVENT_STARTED', { eventId: 'shadow', durationMs: 3000 }); // 11 "busy" facts appear
+    bus.emit('HORROR_EVENT_STARTED', { eventId: 'caster', durationMs: 3000 }); // one "busy" fact per event appears
     const before = at(1100).log.length;
-    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'shadow', cancelled: false }); // ...and all vanish
+    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'caster', cancelled: false }); // ...and all vanish
     const added = at(1200).log.slice(before).filter((l) => l.kind === 'retracted');
     expect(added).toHaveLength(1);
     expect(added[0]!.text).toMatch(/and \d+ more no longer hold/);

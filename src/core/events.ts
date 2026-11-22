@@ -25,6 +25,8 @@ export interface EventMap {
   HORROR_EVENT_SELECTED: { eventId: string; reason: string };
   HORROR_EVENT_STARTED: { eventId: string; durationMs: number };
   HORROR_EVENT_COMPLETED: { eventId: string; cancelled: boolean };
+  /** Horror Agent -> everyone: the persistent state of the glass room changed. */
+  SCENE_CHANGED: { pane: 'empty' | 'listening' | 'contact'; lamp: 'normal' | 'dipped'; mist: number };
   EXPERIMENT_TERMINATED: { sessionId: string; survivalMs: number; cause: 'blink' | 'tracking_void' | 'admin_reset' };
   RESULT_SAVED: { sessionId: string; participant: string; survivalMs: number; rank: number; personalBest: boolean };
   PHASE_CHANGED: { from: GamePhase; to: GamePhase };
