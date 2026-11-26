@@ -50,22 +50,22 @@ export const EVENT_FRAMES: readonly EventFrame[] = [
   { id: 'breathing',       name: 'Breathing, too close',           category: 'audio',   family: 'ambient', intensity: 1, baseStrain: 0.07, durationMs: 3200, cooldownMs: 18_000, minThreat: 0, settleMs: 1000 },
   { id: 'darken',          name: 'The lights dim',                 category: 'visual',  family: 'ambient', intensity: 1, baseStrain: 0.05, durationMs: 4000, cooldownMs: 26_000, minThreat: 0, settleMs: 0 },
   { id: 'false_alarm',     name: 'Rising dread, then nothing',     category: 'audio',   family: 'ambient', intensity: 1, baseStrain: 0.06, durationMs: 4500, cooldownMs: 30_000, minThreat: 1, settleMs: 1500 },
-  { id: 'distorted_voice', name: 'A distorted voice',              category: 'audio',   family: 'ambient', intensity: 2, baseStrain: 0.11, durationMs: 3000, cooldownMs: 22_000, minThreat: 1, settleMs: 1500 },
+  { id: 'distorted_voice', name: 'A distorted voice',              category: 'audio',   family: 'ambient', intensity: 2, baseStrain: 0.13, durationMs: 3000, cooldownMs: 22_000, minThreat: 1, settleMs: 1500 },
   { id: 'watcher_appears', name: 'Someone at the end of the hall', category: 'visual',  family: 'watcher', intensity: 1, baseStrain: 0.12, durationMs: 3500, cooldownMs: 20_000, minThreat: 0, settleMs: 1500 },
-  { id: 'watcher_step',    name: 'It is closer',                   category: 'hybrid',  family: 'watcher', intensity: 2, baseStrain: 0.15, durationMs: 2500, cooldownMs: 14_000, minThreat: 1, settleMs: 2000 },
+  { id: 'watcher_step',    name: 'It is closer',                   category: 'hybrid',  family: 'watcher', intensity: 2, baseStrain: 0.15, durationMs: 2500, cooldownMs: 9_000, minThreat: 1, settleMs: 1500 },
   { id: 'unfold',          name: 'Something unfolds',              category: 'hybrid',  family: 'watcher', intensity: 2, baseStrain: 0.14, durationMs: 5000, cooldownMs: 30_000, minThreat: 1, settleMs: 2000 },
   { id: 'cam_cut',         name: 'Camera 2',                       category: 'hybrid',  family: 'feed',    intensity: 2, baseStrain: 0.13, durationMs: 3500, cooldownMs: 26_000, minThreat: 1, settleMs: 2000 },
   { id: 'flicker',         name: 'The lights fail',                category: 'visual',  family: 'feed',    intensity: 2, baseStrain: 0.15, durationMs: 3000, cooldownMs: 30_000, minThreat: 1, settleMs: 2500 },
   { id: 'crawler_rush',    name: 'The crawler',                    category: 'hybrid',  family: 'scare',   intensity: 3, baseStrain: 0.2, durationMs: 3800, cooldownMs: 20_000, minThreat: 2, settleMs: 1500 },
-  { id: 'face_reveal',     name: 'Low light',                      category: 'hybrid',  family: 'scare',   intensity: 3, baseStrain: 0.22, durationMs: 4700, cooldownMs: 20_000, minThreat: 1, settleMs: 800 },
+  { id: 'face_reveal',     name: 'Low light',                      category: 'hybrid',  family: 'scare',   intensity: 3, baseStrain: 0.3, durationMs: 5700, cooldownMs: 20_000, minThreat: 1, settleMs: 800 },
   { id: 'the_approach',    name: 'The approach (climax)',          category: 'hybrid',  family: 'climax',  intensity: 3, baseStrain: 0.27, durationMs: 4900, cooldownMs: ONCE_PER_RUN, minThreat: 2, settleMs: 1700 },
   // No-warning scares: no whisper, no silence first (so silence stops being a tell), and the camera-switch scares.
-  { id: 'ambush',          name: 'It is just there',               category: 'hybrid',  family: 'scare',   intensity: 3, baseStrain: 0.19, durationMs: 2800, cooldownMs: 30_000, minThreat: 1, settleMs: 1200 },
-  { id: 'cam_ambush',      name: 'Camera 2: it is already there',  category: 'hybrid',  family: 'scare',   intensity: 3, baseStrain: 0.19, durationMs: 3400, cooldownMs: 32_000, minThreat: 1, settleMs: 1200 },
-  { id: 'standoff',        name: 'It watches. Something takes it.', category: 'hybrid', family: 'scare',   intensity: 3, baseStrain: 0.21, durationMs: 4800, cooldownMs: 40_000, minThreat: 2, settleMs: 1200 },
+  { id: 'ambush',          name: 'It is just there',               category: 'hybrid',  family: 'scare',   intensity: 3, baseStrain: 0.13, durationMs: 2800, cooldownMs: 55_000, minThreat: 2, settleMs: 1200 },
+  { id: 'cam_ambush',      name: 'Camera 2: it is already there',  category: 'hybrid',  family: 'scare',   intensity: 3, baseStrain: 0.13, durationMs: 3400, cooldownMs: 55_000, minThreat: 2, settleMs: 1200 },
+  { id: 'standoff',        name: 'It watches. Something takes it.', category: 'hybrid', family: 'scare',   intensity: 3, baseStrain: 0.14, durationMs: 4800, cooldownMs: 60_000, minThreat: 2, settleMs: 1200 },
   // Overtime only (rule OVERTIME-ONLY): for the visitor who will not blink.
   { id: 'surge',           name: 'The lights surge',               category: 'visual',  family: 'feed',    intensity: 2, baseStrain: 0.16, durationMs: 2600, cooldownMs: 12_000, minThreat: 3, settleMs: 800 },
-  { id: 'the_return',      name: 'It came back',                   category: 'hybrid',  family: 'scare',   intensity: 3, baseStrain: 0.26, durationMs: 4100, cooldownMs: 24_000, minThreat: 3, settleMs: 1200 },
+  { id: 'the_return',      name: 'It came back',                   category: 'hybrid',  family: 'scare',   intensity: 3, baseStrain: 0.17, durationMs: 4100, cooldownMs: 24_000, minThreat: 3, settleMs: 1200 },
 ];
 
 export const frameOf = (id: string): EventFrame | undefined => EVENT_FRAMES.find((f) => f.id === id);

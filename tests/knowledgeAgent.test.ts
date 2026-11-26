@@ -124,7 +124,7 @@ describe('KnowledgeAgent: overtime (for the visitor who will not blink)', () => 
     expect(late.unavailable.filter((u) => u.reason === 'not_overtime')).toEqual([]);
     expect(late.available).toEqual(expect.arrayContaining(['the_return']));
   });
-  it('in overtime a scare is due after 6 s instead of 11 s, and the Watcher teasers step aside too', () => {
+  it('in overtime a scare is due after 6 s instead of 11 s; the teasers step aside but the Watcher keeps coming', () => {
     const { bus, clock, at } = setup();
     at(45_000);
     bus.emit('HORROR_EVENT_STARTED', { eventId: 'the_approach', durationMs: 4600 });
@@ -137,7 +137,8 @@ describe('KnowledgeAgent: overtime (for the visitor who will not blink)', () => 
     expect(at(67_000).unavailable.filter((u) => u.reason === 'scare_due')).toEqual([]);
     clock.advance(2000);
     const due = at(69_000).unavailable.filter((u) => u.reason === 'scare_due').map((u) => u.event);
-    expect(due).toEqual(expect.arrayContaining(['footsteps', 'unfold', 'watcher_step']));
+    expect(due).toEqual(expect.arrayContaining(['footsteps', 'whisper']));
+    expect(due).not.toContain('watcher_step');
     expect(due).not.toContain('face_reveal');
   });
 });

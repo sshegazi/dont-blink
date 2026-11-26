@@ -191,10 +191,11 @@ export interface Face {
  *  - human:     the face in the dark. A real face, its own skin texture: almost a person, which is what is wrong.
  *  - mannequin: the Watcher. Smoothed into a featureless mask: no nose, no lips, eyes closed under smooth lids, a
  *               seam where the mouth should be. At the lunge the seam splits into the grin and the eyes open black.
+ *  - watcher:   the Watcher's own look: the human face smoothed chalk-white, black eyes, smiling wider each step.
  *  - crawler:   no longer human. The skull stretched long, cheeks sunk to the bone, no eyes (dark dents), and a
  *               jaw that unhinges to one side. Wet grey skin.
  */
-export type FaceKind = 'human' | 'mannequin' | 'crawler';
+export type FaceKind = 'human' | 'watcher' | 'mannequin' | 'crawler';
 
 export function buildFace(geometry: THREE.BufferGeometry, map: THREE.Texture | null, tint = 0xcbbfb0, kind: FaceKind = 'human'): Face {
   const g = geometry.clone();
@@ -263,8 +264,8 @@ export function buildFace(geometry: THREE.BufferGeometry, map: THREE.Texture | n
         vec2 eL = vec2(-ex, ${F(eyeY)}), eR = vec2(ex, ${F(eyeY)});
         float pit = min(length((vHead.xy - eL) * vec2(1.0, 1.35)), length((vHead.xy - eR) * vec2(1.0, 1.35)));
         float isFront = step(${F(front - 0.07)}, vHead.z);
-        float black = (1.0 - smoothstep(0.011, 0.02, pit)) * isFront * uEyes * (1.0 - step(0.02, uSpread));
-        gl_FragColor.rgb *= 1.0 - black;
+        float black = (1.0 - smoothstep(0.011, 0.02, pit)) * isFront * uEyes${kind === 'human' ? ' * (1.0 - step(0.02, uSpread))' : ''};
+        gl_FragColor.rgb *= 1.0 - black;${kind === 'human' ? `
         // the big eyes (as it comes for you): painted on the skin so they follow the face. Huge pale bulging eyes,
         // bloodshot toward a bruised rim, a small grey iris and a pinprick pupil, staring straight ahead.
         if (uSpread > 0.02) {
@@ -282,7 +283,7 @@ export function buildFace(geometry: THREE.BufferGeometry, map: THREE.Texture | n
           col += vec3(0.9) * (1.0 - smoothstep(0.0, 0.05, length(p / R - vec2(-0.12, 0.14))));  // a wet glint
           float rim = smoothstep(0.85, 1.0, d) * (1.0 - smoothstep(1.0, 1.35, d)) * isFront;
           gl_FragColor.rgb = mix(gl_FragColor.rgb * (1.0 - 0.45 * rim), col, eye);
-        }`;
+        }` : ''}`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uJaw = uniforms.uJaw;
     shader.uniforms.uEyes = uniforms.uEyes;
@@ -352,7 +353,7 @@ export function buildFace(geometry: THREE.BufferGeometry, map: THREE.Texture | n
     const side = i === 0 ? -1 : 1;
     e.onBeforeRender = () => {
       const s = uniforms.uSpread.value;
-      const on = false; // human: painted on the skin in the shader; mannequin: blank black holes; crawler: none
+      const on = kind === 'watcher' && s > 0.02; // watcher: black almonds with a glint; human: painted in the shader; mannequin: holes; crawler: none
       e.position.x = side * eyeX * (1 + 0.38 * s);
       // wider set eyes sit further round the head; the face's big eyes bulge out past the brow (or the brow hides half)
       e.position.z = kind === 'human' ? front - 0.008 - 0.004 * s : front - 0.019 - sink - 0.006 * s;
