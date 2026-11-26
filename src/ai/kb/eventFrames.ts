@@ -62,6 +62,7 @@ export const EVENT_FRAMES: readonly EventFrame[] = [
   // No-warning scares: no whisper, no silence first (so silence stops being a tell), and the camera-switch scares.
   { id: 'ambush',          name: 'It is just there',               category: 'hybrid',  family: 'scare',   intensity: 3, baseStrain: 0.19, durationMs: 2800, cooldownMs: 30_000, minThreat: 1, settleMs: 1200 },
   { id: 'cam_ambush',      name: 'Camera 2: it is already there',  category: 'hybrid',  family: 'scare',   intensity: 3, baseStrain: 0.19, durationMs: 3400, cooldownMs: 32_000, minThreat: 1, settleMs: 1200 },
+  { id: 'standoff',        name: 'It watches. Something takes it.', category: 'hybrid', family: 'scare',   intensity: 3, baseStrain: 0.21, durationMs: 4800, cooldownMs: 40_000, minThreat: 2, settleMs: 1200 },
   // Overtime only (rule OVERTIME-ONLY): for the visitor who will not blink.
   { id: 'surge',           name: 'The lights surge',               category: 'visual',  family: 'feed',    intensity: 2, baseStrain: 0.16, durationMs: 2600, cooldownMs: 12_000, minThreat: 3, settleMs: 800 },
   { id: 'the_return',      name: 'It came back',                   category: 'hybrid',  family: 'scare',   intensity: 3, baseStrain: 0.26, durationMs: 4100, cooldownMs: 24_000, minThreat: 3, settleMs: 1200 },

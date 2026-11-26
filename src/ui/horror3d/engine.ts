@@ -293,6 +293,9 @@ export class HorrorEngine {
     const widen = (ms: number) => 1 + 0.65 * Math.min(1, Math.max(0, ms) / 800);
     const gape = (ms: number) => 0.55 + 0.45 * Math.min(1, Math.max(0, ms) / 600);
     const holdT = atLens ? hitT - RUSH_MS : 0;
+    // the mouth comes as a slit and tears open in the first ~220 ms at the lens
+    const cut = (ms: number) => Math.min(1, Math.max(0, ms) / 220);
+    const openNow = atLens ? 0.1 + 0.9 * cut(holdT) : 0.1;
     if (!hitting) this.hitFrom = null;
     // an ambush: no rush, the creature is simply at the lens of whichever camera is on screen
     const ambF = this.active('ambush_face'), ambC = this.active('ambush_crawler');
@@ -358,7 +361,7 @@ export class HorrorEngine {
           // in the lens: the grin splits open, the eyes too wide
           const u = this.watcherFace.uniforms, k = atLens ? Math.min(1, (hitT - RUSH_MS) / 160) : 0.2;
           u.uGrin.value = atLens ? widen(holdT) : 0.62 + 0.38 * rushE; u.uJaw.value = 0.55 * k + (atLens ? 0.3 * Math.min(1, holdT / 600) : 0);
-          u.uSpread.value = 1; u.uEyes.value = 1; // the seam splits into the grin, the eyes snap open
+          u.uSpread.value = 1; u.uEyes.value = 1; u.uOpen.value = openNow; // the seam splits into the grin, the eyes snap open
         }
         w.head.rotateZ(-0.35); // the head tilts as it comes in
         if (this.watcherFace) {
@@ -438,6 +441,7 @@ export class HorrorEngine {
         if (this.crawlerFace) {
           const u = this.crawlerFace.uniforms;
           u.uJaw.value = atLens ? gape(holdT) : 0.4 + 0.5 * rushE; u.uGrin.value = atLens ? widen(holdT) : 0.6 + 0.4 * rushE; u.uSpread.value = 1;
+          u.uOpen.value = openNow;
         }
         c.root.updateMatrixWorld(true);
         const headAt = new THREE.Vector3(); c.head.getWorldPosition(headAt);
@@ -463,6 +467,61 @@ export class HorrorEngine {
       c.head.rotation.set(0, cam2.t > 2300 ? Math.min(1, (cam2.t - 2300) / 400) * 0.9 : 0, cam2.t > 2300 ? 0.5 : 0);
     }
 
+    // ---- the standoff: the Watcher a metre from the lens, blank, puzzled; then the crawler takes it -------------
+    const standoff = this.active('standoff'), snatch = this.active('snatch');
+    if (standoff || snatch) {
+      const st = standoff ? standoff.t : 3100;
+      const spot = this.cam1.position.clone().add(forward.clone().multiplyScalar(0.95));
+      w.root.visible = true;
+      w.root.scale.setScalar(1);
+      w.root.position.set(spot.x, this.cam1.position.y - 2.2 * 1.02 + 0.05, spot.z);
+      w.root.rotation.set(0, 0, 0);
+      w.root.lookAt(this.cam1.position.x, w.root.position.y, this.cam1.position.z);
+      w.root.rotateX(0.16); // leaning in toward the lens: the face comes close, the body falls away into the dark
+      this.ir.intensity = 1.5;
+      // poker-faced: the head tilts slowly one way, holds, then the other, with a small twitch now and then
+      const tilt = 0.32 * Math.sin(st / 1000 * 1.1) + (Math.sin(st / 1000 * 7.3) > 0.97 ? 0.08 : 0);
+      w.head.rotation.set(0.04, 0, tilt);
+      w.body.scale.y = 1 + Math.sin(time * 1.3) * 0.004;
+      if (this.watcherFace) {
+        const u = this.watcherFace.uniforms;
+        u.uJaw.value = 0; u.uGrin.value = 0.25; u.uSpread.value = 0; u.uEyes.value = 0; u.uOpen.value = 1;
+        w.root.updateMatrixWorld(true);
+        this.watcherFace.root.lookAt(this.cam1.position);
+        this.watcherFace.root.rotateZ(tilt * 0.6);
+      }
+      if (snatch) {
+        // 0-120 ms the crawler drops from the ceiling onto its head, mouth open; a beat; then 150-400 ms it drags it
+        // away down the corridor into the dark
+        const drop = Math.min(1, snatch.t / 120), e = Math.pow(Math.max(0, snatch.t - 150) / 250, 2);
+        w.root.updateMatrixWorld(true);
+        const head = new THREE.Vector3(); w.head.getWorldPosition(head);
+        c.root.visible = true;
+        c.root.position.copy(this.cam1.position);
+        c.root.rotation.set(0, 0, 0);
+        c.root.lookAt(this.cam1.position.clone().add(forward));
+        c.root.rotateX(-0.6);
+        poseCrawler(c, time * 3, 1, 1);
+        c.jaw.rotation.x = 1.1;
+        c.root.updateMatrixWorld(true);
+        const cHead = new THREE.Vector3(); c.head.getWorldPosition(cHead);
+        const want = head.clone().add(new THREE.Vector3(0, 0.16 + 0.9 * (1 - drop), 0)).add(forward.clone().multiplyScalar(0.12));
+        c.root.position.add(want.sub(cHead));
+        const drag = forward.clone().multiplyScalar(3.2 * e).add(new THREE.Vector3(0, 0.35 * e, 0));
+        c.root.position.add(drag);
+        w.root.position.add(drag);
+        w.root.rotateX(-0.8 * e);
+        w.head.rotation.z += 0.7 * drop;
+        if (this.crawlerFace) {
+          c.root.updateMatrixWorld(true);
+          this.crawlerFace.root.lookAt(this.cam1.position);
+          this.crawlerFace.root.rotateZ(Math.PI);
+          const u = this.crawlerFace.uniforms; u.uJaw.value = 1; u.uGrin.value = 1.2; u.uOpen.value = 1;
+        }
+        this.ir.intensity = 1.6;
+      } else if (!standoff) w.root.visible = false;
+    }
+
     // ---- ambush: the crawler hanging right in front of the camera on screen (upside down, mouth open) ----------
     const lensCam = cam === this.cam2 ? this.cam2 : this.cam1;
     const lensF = new THREE.Vector3(); lensCam.getWorldDirection(lensF);
@@ -474,7 +533,7 @@ export class HorrorEngine {
       c.root.rotateX(-0.25);
       poseCrawler(c, time, 1, 1);
       c.jaw.rotation.x = 1.1;
-      if (this.crawlerFace) { const u = this.crawlerFace.uniforms; u.uJaw.value = gape(ambC.t); u.uGrin.value = widen(ambC.t); u.uSpread.value = 1; }
+      if (this.crawlerFace) { const u = this.crawlerFace.uniforms; u.uJaw.value = gape(ambC.t); u.uGrin.value = widen(ambC.t); u.uSpread.value = 1; u.uOpen.value = 0.1 + 0.9 * cut(ambC.t); }
       c.root.updateMatrixWorld(true);
       const headAt = new THREE.Vector3(); c.head.getWorldPosition(headAt);
       c.root.position.add(lensCam.position.clone().add(lensF.clone().multiplyScalar(0.42)).sub(headAt));
@@ -513,6 +572,7 @@ export class HorrorEngine {
         // it is smiling at you in the dark, wider as the image creeps up; then the grin splits open
         const u = face.uniforms, reveal = Math.min(1, lowlight.t / FACE_HIT);
         u.uGrin.value = rushing ? (atLens ? widen(holdT) : 0.6 + 0.4 * rushE) : 0.35 + 0.65 * reveal;
+        u.uOpen.value = rushing ? openNow : 1;
         u.uSpread.value = rushing ? 1 : 0.5 * reveal;
         u.uJaw.value = rushing ? (atLens ? 0.75 * gape(holdT) : 0.3 * rushE) : 0.06 + Math.sin(time * 0.9) * 0.02;
       }
@@ -525,7 +585,7 @@ export class HorrorEngine {
       faceObj.position.set(p.x, p.y - 0.03, p.z);
       faceObj.lookAt(lensCam.position);
       faceObj.rotateZ(-0.34 + Math.sin(time * 45) * 0.05);
-      if (face) { const u = face.uniforms; u.uGrin.value = widen(ambF.t); u.uSpread.value = 1; u.uJaw.value = 0.75 * gape(ambF.t); }
+      if (face) { const u = face.uniforms; u.uGrin.value = widen(ambF.t); u.uSpread.value = 1; u.uJaw.value = 0.75 * gape(ambF.t); u.uOpen.value = 0.1 + 0.9 * cut(ambF.t); }
       this.ir.position.copy(lensCam.position); this.ir.intensity = 1.3;
     }
 
