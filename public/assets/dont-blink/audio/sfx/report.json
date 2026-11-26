@@ -127,62 +127,62 @@
  },
  "sting_crawler": {
   "role": "sting",
-  "seconds": 1.0,
+  "seconds": 1.43,
   "lufs": -11.5,
   "peak_db": -1.5
  },
  "sting_crawler_b": {
   "role": "sting",
-  "seconds": 1.0,
-  "lufs": -12.1,
+  "seconds": 1.43,
+  "lufs": -12.0,
   "peak_db": -1.5
  },
  "sting_crawler_c": {
   "role": "sting",
-  "seconds": 1.0,
-  "lufs": -10.3,
+  "seconds": 1.43,
+  "lufs": -9.9,
   "peak_db": -1.5
  },
  "sting_face": {
   "role": "sting",
-  "seconds": 1.0,
-  "lufs": -12.5,
+  "seconds": 1.43,
+  "lufs": -11.5,
   "peak_db": -1.5
  },
  "sting_face_b": {
   "role": "sting",
-  "seconds": 1.0,
-  "lufs": -11.1,
+  "seconds": 1.43,
+  "lufs": -11.0,
   "peak_db": -1.5
  },
  "sting_approach": {
   "role": "sting",
-  "seconds": 1.13,
-  "lufs": -10.3,
+  "seconds": 1.53,
+  "lufs": -10.2,
   "peak_db": -1.5
  },
  "sting_return": {
   "role": "sting",
-  "seconds": 1.13,
+  "seconds": 1.53,
   "lufs": -11.3,
   "peak_db": -1.5
  },
  "sting_ambush": {
   "role": "sting",
-  "seconds": 0.72,
-  "lufs": -10.7,
+  "seconds": 1.05,
+  "lufs": -10.2,
   "peak_db": -1.5
  },
  "sting_ambush_b": {
   "role": "sting",
-  "seconds": 0.72,
-  "lufs": -10.3,
+  "seconds": 1.05,
+  "lufs": -10.2,
   "peak_db": -1.5
  },
  "sting_ambush_c": {
   "role": "sting",
-  "seconds": 0.72,
-  "lufs": -11.3,
+  "seconds": 1.05,
+  "lufs": -11.0,
   "peak_db": -1.5
  },
  "sting_short": {

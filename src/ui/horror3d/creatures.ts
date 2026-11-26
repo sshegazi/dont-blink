@@ -185,7 +185,18 @@ export interface Face {
  * cheeks, and draws a black gap along it lined with needle teeth (computed in the original head
  * coordinates, so the teeth bend with the grin). uSpread makes the eye pits bigger and further apart.
  */
-export function buildFace(geometry: THREE.BufferGeometry, map: THREE.Texture | null, tint = 0xcbbfb0): Face {
+/**
+ * Which creature wears the face. The same scan is bent into three different faces in the shader, so the three
+ * creatures read as three things, not one bald man with three expressions:
+ *  - human:     the face in the dark. A real face, its own skin texture: almost a person, which is what is wrong.
+ *  - mannequin: the Watcher. Smoothed into a featureless mask: no nose, no lips, eyes closed under smooth lids, a
+ *               seam where the mouth should be. At the lunge the seam splits into the grin and the eyes open black.
+ *  - crawler:   no longer human. The skull stretched long, cheeks sunk to the bone, no eyes (dark dents), and a
+ *               jaw that unhinges to one side. Wet grey skin.
+ */
+export type FaceKind = 'human' | 'mannequin' | 'crawler';
+
+export function buildFace(geometry: THREE.BufferGeometry, map: THREE.Texture | null, tint = 0xcbbfb0, kind: FaceKind = 'human'): Face {
   const g = geometry.clone();
   g.computeBoundingBox();
   const bb = g.boundingBox!;
@@ -199,7 +210,61 @@ export function buildFace(geometry: THREE.BufferGeometry, map: THREE.Texture | n
   // Landmarks in the normalised head (measured on the scan, see tests/horror3d notes).
   const mouthY = -0.0075, eyeY = 0.05, eyeX = 0.021; // lip gap and eye centres (profile measured on the mesh; chin at -0.02, nose tip 0.04)
   const uniforms = { uJaw: { value: 0 }, uEyes: { value: 1 }, uGrin: { value: 0 }, uSpread: { value: 0 } };
-  const mat = new THREE.MeshStandardMaterial({ map: map ?? undefined, color: map ? 0xffffff : tint, roughness: 0.75, metalness: 0 });
+  const mat = new THREE.MeshStandardMaterial({ map: map ?? undefined, color: map ? 0xffffff : tint, roughness: kind === 'crawler' ? 0.32 : kind === 'mannequin' ? 0.92 : 0.75, metalness: 0 });
+  const F = (v: number) => v.toFixed(4);
+  // per-creature reshaping of the scan, in head space (position), before the jaw and grin move it
+  const reshape = kind === 'mannequin' ? `
+        // a smooth mask: anything standing proud of a gentle dome (nose, lips, brows) is shaved down onto it
+        float dome = ${F(front - 0.013)} - 7.0 * position.x * position.x - 2.4 * pow(position.y - 0.02, 2.0);
+        float onFace = smoothstep(-0.035, -0.01, position.y) * (1.0 - smoothstep(0.075, 0.1, position.y)) * step(abs(position.x), 0.06);
+        transformed.z = mix(transformed.z, min(transformed.z, dome), onFace);`
+    : kind === 'crawler' ? `
+        // the skull stretched long above the eyes, the head narrowed, the cheeks sunk in, the chin drawn down
+        float above = max(position.y - 0.05, 0.0);
+        transformed.y += above * 0.75;
+        transformed.x *= 0.84 - 0.25 * above;
+        float cheek = exp(-pow((abs(position.x) - 0.032) / 0.012, 2.0)) * exp(-pow((position.y - 0.012) / 0.022, 2.0));
+        transformed.z -= 0.014 * cheek * smoothstep(${F(front - 0.09)}, ${F(front - 0.02)}, position.z);
+        float low = max(${F(mouthY)} - position.y, 0.0);
+        transformed.y -= low * 0.45;
+        // the eye sockets pushed in: shallow dents, nothing in them
+        float sock = exp(-pow(length((vec2(abs(position.x), position.y) - vec2(${F(eyeX)}, ${F(eyeY)})) * vec2(1.0, 1.4)) / 0.016, 2.0));
+        transformed.z -= 0.008 * sock;
+        // no nose: shaved back to two slits' worth of bump
+        float nose = (1.0 - smoothstep(0.01, 0.028, abs(position.x))) * smoothstep(-0.004, 0.01, position.y) * (1.0 - smoothstep(0.04, 0.055, position.y));
+        transformed.z = mix(transformed.z, min(transformed.z, ${F(front - 0.034)}), nose);`
+    : '';
+  // the jaw unhinges sideways on the crawler, straight down on the others
+  const jawSide = kind === 'crawler' ? 'transformed.x += uJaw * 0.03 * below * frontness;' : '';
+  // what is drawn on the skin: black eye pits (human), closed lids and a mouth seam (mannequin), dark dents (crawler)
+  const skin = kind === 'mannequin' ? `
+        float isFront = step(${F(front - 0.07)}, vHead.z);
+        float ex = ${F(eyeX)};
+        // eyes closed: a thin dark crease under a smooth lid; at the lunge they open to black pits
+        float lidL = abs((vHead.y - ${F(eyeY)}) + 6.0 * pow(vHead.x + ex, 2.0)) , lidR = abs((vHead.y - ${F(eyeY)}) + 6.0 * pow(vHead.x - ex, 2.0));
+        float inL = 1.0 - smoothstep(0.0, 0.012, abs(vHead.x + ex)), inR = 1.0 - smoothstep(0.0, 0.012, abs(vHead.x - ex));
+        float crease = max((1.0 - smoothstep(0.0006, 0.0016, lidL)) * inL, (1.0 - smoothstep(0.0006, 0.0016, lidR)) * inR);
+        float pit = min(length((vHead.xy - vec2(-ex, ${F(eyeY)})) * vec2(1.0, 1.35)), length((vHead.xy - vec2(ex, ${F(eyeY)})) * vec2(1.0, 1.35)));
+        float open = (1.0 - smoothstep(0.011, 0.02, pit)) * uEyes;
+        // the seam where a mouth should be: longer as it comes closer
+        float seamW = 0.012 + 0.03 * uGrin;
+        float seam = (1.0 - smoothstep(0.0007, 0.0017, abs(vHead.y - (${F(mouthY + 0.004)})))) * (1.0 - smoothstep(seamW * 0.8, seamW, abs(vHead.x)));
+        gl_FragColor.rgb *= 1.0 - max(max(crease * 0.85, seam * 0.9), open) * isFront;`
+    : kind === 'crawler' ? `
+        float isFront = step(${F(front - 0.08)}, vHead.z);
+        float ex = ${F(eyeX)};
+        float pit = min(length((vHead.xy - vec2(-ex, ${F(eyeY)})) * vec2(1.0, 1.4)), length((vHead.xy - vec2(ex, ${F(eyeY)})) * vec2(1.0, 1.4)));
+        float dent = 1.0 - smoothstep(0.008, 0.024, pit);   // empty dark dents, no eyes
+        // wet, mottled skin: darker veins
+        float n = sin(vHead.x * 900.0 + sin(vHead.y * 700.0) * 3.0) * sin(vHead.y * 820.0 + vHead.x * 300.0);
+        gl_FragColor.rgb *= (1.0 - 0.75 * dent * isFront) * (0.86 + 0.14 * n);`
+    : `
+        float ex = ${F(eyeX)};
+        vec2 eL = vec2(-ex, ${F(eyeY)}), eR = vec2(ex, ${F(eyeY)});
+        float pit = min(length((vHead.xy - eL) * vec2(1.0, 1.35)), length((vHead.xy - eR) * vec2(1.0, 1.35)));
+        float isFront = step(${F(front - 0.07)}, vHead.z);
+        float black = (1.0 - smoothstep(0.011, 0.02, pit)) * isFront * uEyes;
+        gl_FragColor.rgb *= 1.0 - black;`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uJaw = uniforms.uJaw;
     shader.uniforms.uEyes = uniforms.uEyes;
@@ -209,11 +274,13 @@ export function buildFace(geometry: THREE.BufferGeometry, map: THREE.Texture | n
       .replace('#include <common>', '#include <common>\nuniform float uJaw;\nuniform float uGrin;\nvarying vec3 vHead;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vHead = position;
+        ${reshape}
         float below = clamp((${mouthY.toFixed(4)} - position.y) / 0.09, 0.0, 1.0);
         float frontness = smoothstep(${(front - 0.16).toFixed(4)}, ${front.toFixed(4)}, position.z);
         transformed.y -= uJaw * 0.11 * below * (0.35 + 0.65 * frontness);
         transformed.z += uJaw * 0.02 * below * frontness;
         transformed.x *= 1.0 + uJaw * 0.18 * below;
+        ${jawSide}
         // the grin: the lip band stretches outward and its corners lift toward the cheeks
         float band = exp(-pow((position.y - (${mouthY.toFixed(4)})) / 0.024, 2.0)) * frontness;
         float xn = clamp(position.x / 0.04, -1.8, 1.8);
@@ -221,14 +288,7 @@ export function buildFace(geometry: THREE.BufferGeometry, map: THREE.Texture | n
         transformed.y += uGrin * 0.008 * min(xn * xn, 2.6) * band;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uEyes;\nuniform float uGrin;\nuniform float uSpread;\nuniform float uJaw;\nvarying vec3 vHead;')
-      .replace('#include <dithering_fragment>', `#include <dithering_fragment>
-        float ex = ${eyeX.toFixed(4)};
-        vec2 eL = vec2(-ex, ${eyeY.toFixed(4)}), eR = vec2(ex, ${eyeY.toFixed(4)});
-        float pit = min(length((vHead.xy - eL) * vec2(1.0, 1.35)), length((vHead.xy - eR) * vec2(1.0, 1.35)));
-        float isFront = step(${(front - 0.07).toFixed(4)}, vHead.z);
-        float rIn = 0.011, rOut = 0.02;
-        float black = (1.0 - smoothstep(rIn, rOut, pit)) * isFront * uEyes;
-        gl_FragColor.rgb *= 1.0 - black;
+      .replace('#include <dithering_fragment>', `#include <dithering_fragment>${skin}
 `);
   };
   const head = new THREE.Mesh(g, mat);
@@ -248,29 +308,35 @@ export function buildFace(geometry: THREE.BufferGeometry, map: THREE.Texture | n
     return m;
   };
   const grin = overlay(GRIN_TEXTURE(), 0.1, 0.045, 14);
-  grin.position.set(0, mouthY + 0.011, front - 0.009); // the crescent's dark band sits low in the texture: lift it over the lips
+  // the mannequin's skin is shaved back ~1.3 cm onto its mask: its paint sits on that surface, not in front of it
+  const sink = kind === 'mannequin' ? 0.012 : 0;
+  grin.position.set(0, mouthY + 0.011, front - 0.009 - (kind === 'mannequin' ? 0.004 : 0)); // the crescent's dark band sits low in the texture: lift it over the lips
   const eyes = [-1, 1].map((side) => {
     const e = overlay(EYE_TEXTURE(side), 0.026, 0.017, 0);
-    e.position.set(side * eyeX, eyeY, front - 0.019);
+    e.position.set(side * eyeX, eyeY, front - 0.019 - sink);
     e.rotation.y = side * 0.3;
     return e;
   });
   root.add(grin, ...eyes);
+  // the mannequin keeps its seam until the lunge; the crawler has no eyes to paint
+  const grinFrom = kind === 'mannequin' ? 0.6 : 0.02;
   grin.onBeforeRender = () => {
     const k = uniforms.uGrin.value;
-    grin.visible = k > 0.02;
-    grin.scale.set(0.55 + 0.45 * k, 0.8 + 0.35 * uniforms.uJaw.value, 1);
-    (grin.material as THREE.MeshBasicMaterial).opacity = Math.min(1, k * 1.6);
+    // (never toggle .visible here: onBeforeRender is not called for invisible objects, so it could never come back)
+    const on = k > grinFrom;
+    // past 1 the smile keeps stretching: wider than the face, and taller as the corners climb
+    grin.scale.set(0.55 + 0.45 * k, (0.8 + 0.35 * uniforms.uJaw.value) * (1 + 0.35 * Math.max(0, k - 1)), 1);
+    (grin.material as THREE.MeshBasicMaterial).opacity = on ? Math.min(1, k * 1.6) : 0;
   };
   for (const [i, e] of eyes.entries()) {
     const side = i === 0 ? -1 : 1;
     e.onBeforeRender = () => {
       const s = uniforms.uSpread.value;
-      e.visible = s > 0.02;
+      const on = kind === 'human' && s > 0.02; // the mannequin's eyes open to blank black holes; the crawler has none
       e.position.x = side * eyeX * (1 + 0.38 * s);
-      e.position.z = front - 0.019 - 0.006 * s; // wider set eyes sit further round the head
+      e.position.z = front - 0.019 - sink - 0.006 * s; // wider set eyes sit further round the head
       e.scale.setScalar(0.8 + 0.2 * s);
-      (e.material as THREE.MeshBasicMaterial).opacity = Math.min(1, s * 1.5);
+      (e.material as THREE.MeshBasicMaterial).opacity = on ? Math.min(1, s * 1.5) : 0;
     };
   }
   return { root, uniforms };
