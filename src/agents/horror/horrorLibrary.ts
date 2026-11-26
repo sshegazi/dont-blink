@@ -342,7 +342,7 @@ export const HORROR_SCRIPTS: Readonly<Record<string, Script>> = {
       p('whisper', 2050, 250, 0.35, 'beside_right'),
       { kind: 'silence', atMs: 2250, durationMs: 350 },
       ...hit(2600, 'sting_approach', 'approach'),
-      { kind: 'scene', atMs: 4500, watcher: 0, dark: 0.45 },
+      { kind: 'scene', atMs: 4750, watcher: 0, dark: 0.45 },
     ],
     reduced: [
       { kind: 'ambient', atMs: 0, level: 0.3 },
@@ -355,7 +355,7 @@ export const HORROR_SCRIPTS: Readonly<Record<string, Script>> = {
       v('approach', 2600, RECORDED.sting_approach.ms),
       a('sting_approach', 2600, RECORDED.sting_approach.ms, 0.35),
       v('blackout', 2600 + RECORDED.sting_approach.ms, 700),
-      { kind: 'scene', atMs: 4500, watcher: 0, dark: 0.45 },
+      { kind: 'scene', atMs: 4750, watcher: 0, dark: 0.45 },
     ],
   },
   // ---- Scares with NO tell (no whisper, no silence first): the pattern of the others stops being a warning ----
@@ -422,7 +422,7 @@ export const HORROR_SCRIPTS: Readonly<Record<string, Script>> = {
       flash(800),
       { kind: 'silence', atMs: 1400, durationMs: 400 },
       ...hit(1800, 'sting_return', 'approach'),
-      { kind: 'scene', atMs: 3600, watcher: 2, dark: 0.5 }, // it retreats halfway and stays there, watching
+      { kind: 'scene', atMs: 3950, watcher: 2, dark: 0.5 }, // it retreats halfway and stays there, watching
     ],
     reduced: [
       { kind: 'scene', atMs: 0, dark: 0.8 },
@@ -432,7 +432,7 @@ export const HORROR_SCRIPTS: Readonly<Record<string, Script>> = {
       v('approach', 1800, RECORDED.sting_return.ms),
       a('sting_return', 1800, RECORDED.sting_return.ms, 0.35),
       v('blackout', 1800 + RECORDED.sting_return.ms, 700),
-      { kind: 'scene', atMs: 3600, watcher: 2, dark: 0.5 }, // it retreats halfway and stays there, watching
+      { kind: 'scene', atMs: 3950, watcher: 2, dark: 0.5 }, // it retreats halfway and stays there, watching
     ],
   },
 };

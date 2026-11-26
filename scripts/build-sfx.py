@@ -250,7 +250,7 @@ def pack(x, push_db=9.0, ceiling=0.84, release=0.06):
     return y * out
 
 
-def stinger(rush, body, hold=0.62, cut=0.06):
+def stinger(rush, body, hold=1.05, cut=0.06):
     """rush (ends at the hit), then the body starting exactly on the hit, cut off hard after `hold` seconds."""
     hit = int(RUSH * SR)
     y = np.zeros(hit + int(hold * SR))
@@ -275,7 +275,7 @@ roar = onset(seg(S['roar_monster'], 1.3, 4.7), 16)
 def hitbody(*voices, shriek_f=None, seed=0, sub_gain=1.3):
     """Impact transient + deep sub + the voice(s), all starting on the same sample."""
     layers = [(impact, 0.0, 0.9), (sub, 0.0, sub_gain), (snap, 0.0, 0.45)] + [(vv, 0.0, g) for vv, g in voices]
-    if shriek_f: layers.append((shriek(shriek_f, hold=0.5, decay=0.4, seed=seed), 0.0, 0.3))
+    if shriek_f: layers.append((shriek(shriek_f, hold=0.8, decay=0.5, seed=seed), 0.0, 0.3))
     return mix(*layers)
 
 
@@ -295,14 +295,14 @@ write('sting_face_b', stinger(noise_rise(RUSH, 300, 6000, 5) * 0.8,
 # The Watcher: heavy, low and human.
 write('sting_approach', stinger(noise_rise(RUSH, 150, 2500, 6) * 0.9,
                                 hitbody((rough(drive(pitch(scr_long, 0.86), 3.0), 0.45, seed=6), 1.0), (drive(roar, 2.0), 0.5), shriek_f=925, seed=6, sub_gain=1.5),
-                                hold=0.75), -9, 'sting')
+                                hold=1.15), -9, 'sting')
 write('sting_return', stinger(mix((chitter(RUSH, crunch, 7, 30, 110), 0.0, 0.5), (noise_rise(RUSH, 150, 3500, 7), 0.0, 0.8)),
                               hitbody((rough(drive(pitch(roar, 1.15), 2.6), 0.5, seed=7), 1.0), (drive(pitch(scr_demon, 0.7), 2.5), 0.55), seed=7, sub_gain=1.5),
-                              hold=0.75), -9, 'sting')
+                              hold=1.15), -9, 'sting')
 
 # Ambush stingers: NO rush, no warning. The hit is on the very first sample (for scares that just happen: it is
 # simply there, or the camera cuts and it is already in front of the lens).
-def ambush(body, hold=0.72, cut=0.06):
+def ambush(body, hold=1.05, cut=0.06):
     y = pack(np.concatenate([body[:int(hold * SR)], np.zeros(max(0, int(hold * SR) - len(body)))]))
     m = int(cut * SR); y[-m:] *= np.linspace(1, 0, m) ** 2
     return y

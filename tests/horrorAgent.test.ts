@@ -99,8 +99,8 @@ describe('Horror library (events are data)', () => {
       expect(scare.atMs, `${id}: picture and sound together`).toBe(sting.atMs);
       // the stinger's hit is RUSH_MS in (scripts/build-sfx.py): the red flash lands on it
       expect(cues.some((c) => c.kind === 'visual' && c.flash && c.atMs === sting.atMs + RUSH_MS), id).toBe(true);
-      // short and sharp: about a second, then it is gone into abrupt silence and black
-      expect(sting.durationMs).toBeLessThanOrEqual(1200);
+      // a second or so of screaming in your face (the grin widening), then gone into abrupt silence and black
+      expect(sting.durationMs).toBeLessThanOrEqual(1600);
       const after = cues.filter((c): c is SilenceCue => c.kind === 'silence' && c.atMs > sting.atMs);
       expect(after.length, `${id}: silence when it is gone`).toBe(1);
       expect(after[0]!.atMs).toBe(sting.atMs + sting.durationMs);
@@ -229,7 +229,7 @@ describe('Horror Agent: execution', () => {
     expect(h.audio.played.map((p) => p.sound)).toContain('sting_approach');
     expect(h.agent.getSnapshot().flashes.shown).toBe(3);             // it is rushing at the lens...
     h.advance(400);  expect(h.agent.getSnapshot().flashes.shown).toBe(4); // ...and hits: one red flash
-    h.advance(800);  expect(h.agent.getSnapshot().visuals.map((v) => v.effect)).toContain('blackout');
+    h.advance(1150); expect(h.agent.getSnapshot().visuals.map((v) => v.effect)).toContain('blackout');
     expect(h.audio.silences).toEqual([350, 600]);                   // and gone, into silence
     h.advance(800);  expect(h.agent.getSnapshot()).toMatchObject({ current: null, scene: { watcher: 0, dark: 0.45 } });
   });

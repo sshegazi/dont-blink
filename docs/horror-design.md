@@ -116,6 +116,22 @@ blink is ONE camera frame, and the detector needed two. Fixes: when frames arriv
 (`SLOW_FRAME_MS`), one closed frame confirms; the 3D feed is capped at ~30 fps and a 1280 px drawing buffer; the
 radiant overlay leaves the page while it is dark (an idle full-screen layer still costs the compositor).
 
+## Three faces, not one (and the widening grin)
+
+All three creatures were the same head scan, so a player could see one bald man with three expressions. The scan
+is now bent into three faces in the shader (`FaceKind` in `creatures.ts`):
+- **Watcher, `mannequin`:** shaved onto a smooth mask (no nose, no lips), eyes closed under smooth lids, a seam for
+  a mouth that grows as it comes closer. At the lunge the seam splits into the needle grin and the eyes open to
+  blank black holes. Chalky, matte.
+- **Crawler, `crawler`:** skull stretched long, head narrowed, cheeks sunk, the nose shaved off, empty dents for
+  eyes, the jaw unhinging sideways. Wet, mottled grey.
+- **The face, `human`:** keeps the real skin texture: almost a person, which is the scare.
+
+While a creature fills the screen its smile keeps stretching (to 1.65x, wider than the face) and the jaw keeps
+dropping; the hold and the scream behind it are now ~1 s after the hit (stingers 1.05-1.5 s, still a hard cut).
+A bug fixed on the way: the grin and eye overlays toggled `.visible` inside `onBeforeRender`, which three.js never
+calls for an invisible object, so a face that started without a grin could never show one.
+
 ## Exhibition pacing
 
 The game is for a booth: fast-ish, fun, unforgettable, without boring a visitor or overwhelming them at the start. Threat tiers now start at 6 s (UNEASY), 16 s (DANGER) and 35 s (CRITICAL); the Director decides every 3 s; and a Knowledge Base rule (SCARE-DUE) makes sure a jumpscare comes at least every 11 s once past CALM (teasers step aside; the Director still chooses between the scares, the Watcher and waiting). Measured over 16 simulated runs: footsteps behind you at 2 s, the Watcher at 8-17 s, the **first jumpscare at 17-26 s**, the **climax at 35-71 s in 16 of 16 runs** (most at 35-44 s), and **3 jumpscares in the first minute of every run**.
