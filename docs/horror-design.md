@@ -89,6 +89,25 @@ times in one run. What changed:
 - **Preview.** `scripts/render-preview.py` renders a video of every take with its real sound, in sync, from the
   real Horror Agent and the real 3D feed.
 
+## Scares with no tell, the camera cuts, and the radiant pulse (added on top)
+
+Playtest note: every scare had the same tell (a whisper, dead silence, then the rush), so players learned it. Added,
+keeping everything above:
+
+- **`ambush`** (three takes): no whisper and no silence first. It is simply at the lens; or the lights fail and flash
+  once on an empty corridor, and on the second flash it is there; or it is inside a tape tear. Instant stingers
+  (`sting_ambush*`, the hit on sample 0). Since the plain `silence` event is a fake-out, silence no longer predicts.
+- **`cam_ambush`** (two takes): the feed cuts to CAM 02 and the crawler is already hanging in front of that camera
+  (seen for 0.38 s before it screams); or CAM 02 shows the corridor empty and the cut back to CAM 01 finds the face
+  at the lens. The engine stages ambush creatures at whichever camera is on screen.
+- **The radiant pulse** (`radiance`): the whole screen, not just the feed, blazes with a radial glow and fades in
+  ~0.3 s. It only shows while a flash the limiter allowed is lit, so the light surges pulse (never strobe). It lands on
+  every ambush hit and every surge flash: bright light pulls a reflex blink.
+- **Shorter runs: fear before fatigue.** Overtime now starts at 60 s (scare due after 6 s); CLIMAX-FIRST brings the
+  approach before any other scare once the threat is CRITICAL. Simulated (16 seeds, 3 min): first scare at a median
+  20 s, the climax in every run at 32-50 s, 3 scares in the first minute, ~10 more in the next two, and all six scares
+  in rotation (crawler 34, face 45, camera cut 33, ambush 31, the return 58).
+
 ## Exhibition pacing
 
 The game is for a booth: fast-ish, fun, unforgettable, without boring a visitor or overwhelming them at the start. Threat tiers now start at 6 s (UNEASY), 16 s (DANGER) and 35 s (CRITICAL); the Director decides every 3 s; and a Knowledge Base rule (SCARE-DUE) makes sure a jumpscare comes at least every 11 s once past CALM (teasers step aside; the Director still chooses between the scares, the Watcher and waiting). Measured over 16 simulated runs: footsteps behind you at 2 s, the Watcher at 8-17 s, the **first jumpscare at 17-26 s**, the **climax at 35-71 s in 16 of 16 runs** (most at 35-44 s), and **3 jumpscares in the first minute of every run**.

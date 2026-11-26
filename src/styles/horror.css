@@ -52,3 +52,9 @@
 .hp-out-played, .hp-out-preview { color: var(--acid); }
 .hp-out-cancelled { color: var(--dim); }
 .hp-out-rejected { color: var(--signal); }
+
+/* The radiant pulse: the whole screen blazes with light on a limited flash (src/ui/horror3d/engine.ts sets the
+   opacity; it is only ever non-zero while a flash the limiter allowed is lit, max 3 per second). */
+.radiance { position: fixed; inset: 0; z-index: 90; pointer-events: none; opacity: 0; mix-blend-mode: screen;
+  background: radial-gradient(circle at 50% 46%, rgba(250, 255, 240, 1) 0%, rgba(215, 255, 200, 0.85) 30%,
+    rgba(150, 230, 140, 0.45) 62%, rgba(60, 120, 60, 0.2) 100%); }

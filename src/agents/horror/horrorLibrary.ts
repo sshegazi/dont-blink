@@ -27,6 +27,9 @@ export type VisualEffect =
   | 'approach'   // the Watcher lunges into the lens (climax)
   | 'scare'      // the hit: full screen, the creature rushes the lens, one red frame, it holds, then the cut
   | 'surge'      // the corridor lights surge harsh and white (always paired with a limited flash)
+  | 'radiance'   // the WHOLE screen glows with radiant light (only while a limited flash is lit)
+  | 'ambush_face'    // no warning: the face is simply at the lens of whichever camera is on screen
+  | 'ambush_crawler' // no warning: the crawler hangs right in front of whichever camera is on screen
   | 'cling';     // a tall thin figure clings high in the corner of the corridor, unannounced
 
 import { RECORDED, type RecordedId } from './soundBank.generated';
@@ -133,6 +136,28 @@ function hit(at: number, sting: RecordedId, creature?: VisualEffect): Cue[] {
   ];
 }
 
+/**
+ * An ambush hit: NO silence before it, no rush. At `at` the creature is simply at the lens (of whichever camera is on
+ * screen) with the instant stinger, one red flash, the whole screen blazing, the knock; then the cut to black.
+ * `early` puts the creature on screen that long before the scream (the camera cut: you see it, then it screams).
+ */
+function ambushHit(at: number, sting: RecordedId, creature: 'ambush_face' | 'ambush_crawler', early = 0): Cue[] {
+  const ms = RECORDED[sting].ms;
+  return [
+    v(creature, at - early, ms + early),
+    a(sting, at, ms, 1),
+    flash(at),
+    v('radiance', at, 300),
+    v('jolt', at, 350),
+    v('blackout', at + ms, 500),
+    { kind: 'silence', atMs: at + ms, durationMs: 500 },
+  ];
+}
+function ambushReduced(at: number, sting: RecordedId, creature: 'ambush_face' | 'ambush_crawler', early = 0): Cue[] {
+  const ms = RECORDED[sting].ms;
+  return [v(creature, at - early, ms + early), a(sting, at, ms, 0.35), v('blackout', at + ms, 500)];
+}
+
 // The crawler: 0-1.3 s it comes along the corridor (ceiling, floor or wall, by take), a whisper, silence, the hit.
 /** When the crawler's / the face's rush starts (the 3D feed stages the creature around these). */
 export const CRAWL_HIT = 1650;
@@ -155,15 +180,15 @@ function crawlerReduced(sting: RecordedId): Cue[] {
   ];
 }
 // The face: black, LOW LIGHT, wet breathing at the lens, an inhale beside you, a whisper, silence, the hit.
-export const FACE_HIT = 3600;
+export const FACE_HIT = 2600;
 function faceTake(sting: RecordedId): Cue[] {
   return [
     { kind: 'ambient', atMs: 0, level: 0 },
     v('lowlight', 0, FACE_HIT + RECORDED[sting].ms),
-    p('breath_wet', 700, 2400, 0.55, 'center'),
-    p('inhale', 2300, SAMPLE_MS.inhale, 0.7, 'beside_left'),
-    p('whisper', 2850, 300, 0.3, 'beside_right'),
-    { kind: 'silence', atMs: 3200, durationMs: 400 },
+    p('breath_wet', 400, 1800, 0.55, 'center'),
+    p('inhale', 1400, SAMPLE_MS.inhale, 0.7, 'beside_left'),
+    p('whisper', 1950, 250, 0.3, 'beside_right'),
+    { kind: 'silence', atMs: 2250, durationMs: 350 },
     ...hit(FACE_HIT, sting),
   ];
 }
@@ -171,8 +196,8 @@ function faceReduced(sting: RecordedId): Cue[] {
   return [
     { kind: 'ambient', atMs: 0, level: 0.3 },
     v('lowlight', 0, FACE_HIT + RECORDED[sting].ms),
-    p('breath_wet', 700, 2400, 0.35, 'center'),
-    { kind: 'silence', atMs: 3200, durationMs: 400 },
+    p('breath_wet', 400, 1800, 0.35, 'center'),
+    { kind: 'silence', atMs: 2250, durationMs: 350 },
     a(sting, FACE_HIT, RECORDED[sting].ms, 0.35),
     v('blackout', FACE_HIT + RECORDED[sting].ms, 600),
   ];
@@ -333,6 +358,41 @@ export const HORROR_SCRIPTS: Readonly<Record<string, Script>> = {
       { kind: 'scene', atMs: 4500, watcher: 0, dark: 0.45 },
     ],
   },
+  // ---- Scares with NO tell (no whisper, no silence first): the pattern of the others stops being a warning ----
+  ambush: {
+    cues: ambushHit(500, 'sting_ambush', 'ambush_face'),
+    takes: [
+      // 0: nothing happens... and it is right there
+      { cues: ambushHit(500, 'sting_ambush', 'ambush_face'), reduced: ambushReduced(500, 'sting_ambush', 'ambush_face') },
+      // 1: the lights fail and flash once on an empty corridor; the second flash, it is in the lens
+      { cues: [
+        { kind: 'scene', atMs: 0, dark: 0.9 }, a('buzz', 0, 1300, 0.4, 'above'), flash(400),
+        ...ambushHit(1100, 'sting_ambush_b', 'ambush_crawler'),
+        { kind: 'scene', atMs: 2300, dark: 0.5 },
+      ], reduced: [
+        { kind: 'scene', atMs: 0, dark: 0.8 }, a('buzz', 0, 1300, 0.3, 'above'),
+        ...ambushReduced(1100, 'sting_ambush_b', 'ambush_crawler'),
+        { kind: 'scene', atMs: 2300, dark: 0.5 },
+      ] },
+      // 2: the tape tears for a moment, and in the tear it is there
+      { cues: [v('glitch', 250, 300), a('static', 250, 250, 0.3), ...ambushHit(450, 'sting_ambush_c', 'ambush_face')],
+        reduced: [a('static', 250, 250, 0.2), ...ambushReduced(450, 'sting_ambush_c', 'ambush_face')] },
+    ],
+    reduced: ambushReduced(500, 'sting_ambush', 'ambush_face'),
+  },
+  cam_ambush: {
+    cues: [v('cam2', 0, 1100), a('static', 0, 200, 0.3), ...ambushHit(380, 'sting_ambush_b', 'ambush_crawler', 380)],
+    takes: [
+      // 0: the feed cuts to CAM 02... and it is already hanging right in front of that camera; then it screams
+      { cues: [v('cam2', 0, 1100), a('static', 0, 200, 0.3), ...ambushHit(380, 'sting_ambush_b', 'ambush_crawler', 380)],
+        reduced: [v('cam2', 0, 1100), ...ambushReduced(380, 'sting_ambush_b', 'ambush_crawler', 380)] },
+      // 1: CAM 02 shows the corridor from behind: empty. The feed cuts back to CAM 01: it is at the lens
+      { cues: [v('cam2', 0, 1700), a('static', 0, 200, 0.3), a('static', 1700, 150, 0.3),
+        ...ambushHit(1700, 'sting_ambush', 'ambush_face')],
+        reduced: [v('cam2', 0, 1700), ...ambushReduced(1700, 'sting_ambush', 'ambush_face')] },
+    ],
+    reduced: [v('cam2', 0, 1100), ...ambushReduced(380, 'sting_ambush_b', 'ambush_crawler', 380)],
+  },
   // ---- Overtime (only after pacing.overtimeMs: for visitors who will not blink) --------------------------
   surge: {
     // The lights surge, harsh and white, three times (0, 0.7 and 1.4 s: at most 2 in any second), and in between
@@ -340,9 +400,9 @@ export const HORROR_SCRIPTS: Readonly<Record<string, Script>> = {
     cues: [
       { kind: 'scene', atMs: 0, dark: 0.85 },
       a('buzz', 0, 2200, 0.45, 'above'),
-      flash(0), v('surge', 0, 450),
-      flash(700), v('surge', 700, 450),
-      flash(1400), v('surge', 1400, 450),
+      flash(0), v('surge', 0, 450), v('radiance', 0, 400),
+      flash(700), v('surge', 700, 450), v('radiance', 700, 400),
+      flash(1400), v('surge', 1400, 450), v('radiance', 1400, 400),
       p('whisper', 1900, 400, 0.35, 'beside_left'),
       { kind: 'scene', atMs: 2400, dark: 0.5 },
     ],

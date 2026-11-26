@@ -23,9 +23,10 @@ FPS = int(sys.argv[2]) if len(sys.argv) > 2 else 25
 SR = 44100
 ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
         '--autoplay-policy=no-user-gesture-required']
-DUR = {'crawler_rush': 3400, 'face_reveal': 5400, 'the_approach': 4600, 'the_return': 3800, 'surge': 2600}
-CLIPS = [c for c in [('crawler_rush', 0), ('face_reveal', 0), ('crawler_rush', 1), ('the_return', 0), ('crawler_rush', 2),
-         ('face_reveal', 1), ('surge', 0), ('the_approach', 0)] if not os.environ.get('ONLY') or c[0] in os.environ['ONLY']]
+DUR = {'crawler_rush': 3400, 'face_reveal': 4300, 'the_approach': 4600, 'the_return': 3800, 'surge': 2600, 'ambush': 2600, 'cam_ambush': 3000}
+CLIPS = [c for c in [('cam_ambush', 0), ('crawler_rush', 0), ('ambush', 0), ('face_reveal', 0), ('cam_ambush', 1),
+         ('crawler_rush', 1), ('ambush', 1), ('the_return', 0), ('crawler_rush', 2), ('ambush', 2), ('face_reveal', 1),
+         ('surge', 0), ('the_approach', 0)] if not os.environ.get('ONLY') or c[0] in os.environ['ONLY']]
 LEAD, TAIL = 1.5, 1.0
 WORK = '/tmp/preview/frames'
 SETUP = """async () => {

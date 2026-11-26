@@ -107,6 +107,12 @@ export function buildDefaultRules(settings: Settings = DEFAULT_SETTINGS): Rule[]
       effects: [pat('unavailable', '?e', 'watcher_not_close')],
     },
     {
+      id: 'CLIMAX-FIRST', stratum: 0,
+      description: 'Once the threat is CRITICAL, the approach comes before any other jumpscare: the Watcher is brought in for it.',
+      conditions: [when('threatRank', '?r'), cmp('?r', '>=', 3), not('climaxSpent', true), when('family', '?e', 'scare')],
+      effects: [pat('unavailable', '?e', 'climax_first')],
+    },
+    {
       id: 'CLIMAX-SPENT', stratum: 0,
       description: 'The approach happens at most once per run.',
       conditions: [when('family', '?e', 'climax'), when('climaxSpent', true)],

@@ -29,6 +29,9 @@ export const RECORDED = {
   sting_face_b: { ms: 1000, role: 'sting' },
   sting_approach: { ms: 1130, role: 'sting' },
   sting_return: { ms: 1130, role: 'sting' },
+  sting_ambush: { ms: 720, role: 'sting' },
+  sting_ambush_b: { ms: 720, role: 'sting' },
+  sting_ambush_c: { ms: 720, role: 'sting' },
   sting_short: { ms: 1600, role: 'sting' },
   bass_hit: { ms: 2600, role: 'sting' },
 } as const;

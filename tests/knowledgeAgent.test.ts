@@ -113,33 +113,50 @@ describe('KnowledgeAgent: exhibition pacing (SCARE-DUE)', () => {
 });
 
 describe('KnowledgeAgent: overtime (for the visitor who will not blink)', () => {
-  it('the light surges and the Watcher\'s return only exist past 90 s', () => {
-    const { at } = setup();
-    const early = at(60_000);
+  it('the light surges and the Watcher\'s return only exist past 60 s', () => {
+    const { bus, clock, at } = setup();
+    const spend = () => { bus.emit('HORROR_EVENT_STARTED', { eventId: 'the_approach', durationMs: 4600 }); bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'the_approach', cancelled: false }); };
+    at(40_000); spend(); clock.advance(10_000); // the climax has happened (CLIMAX-FIRST holds scares back until it has)
+    const early = at(50_000);
     expect(early.unavailable).toContainEqual({ event: 'surge', reason: 'not_overtime' });
     expect(early.unavailable).toContainEqual({ event: 'the_return', reason: 'not_overtime' });
-    const late = at(95_000);
+    const late = at(65_000);
     expect(late.unavailable.filter((u) => u.reason === 'not_overtime')).toEqual([]);
     expect(late.available).toEqual(expect.arrayContaining(['the_return']));
   });
-  it('in overtime a scare is due after 7 s instead of 11 s, and the Watcher teasers step aside too', () => {
+  it('in overtime a scare is due after 6 s instead of 11 s, and the Watcher teasers step aside too', () => {
     const { bus, clock, at } = setup();
-    at(92_000);
+    at(45_000);
+    bus.emit('HORROR_EVENT_STARTED', { eventId: 'the_approach', durationMs: 4600 });
+    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'the_approach', cancelled: false });
+    clock.advance(17_000);
+    at(62_000);
     bus.emit('HORROR_EVENT_STARTED', { eventId: 'the_return', durationMs: 3800 });
     bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'the_return', cancelled: false });
-    clock.advance(6000);
-    expect(at(98_000).unavailable.filter((u) => u.reason === 'scare_due')).toEqual([]);
+    clock.advance(5000);
+    expect(at(67_000).unavailable.filter((u) => u.reason === 'scare_due')).toEqual([]);
     clock.advance(2000);
-    const due = at(100_000).unavailable.filter((u) => u.reason === 'scare_due').map((u) => u.event);
+    const due = at(69_000).unavailable.filter((u) => u.reason === 'scare_due').map((u) => u.event);
     expect(due).toEqual(expect.arrayContaining(['footsteps', 'unfold', 'watcher_step']));
     expect(due).not.toContain('face_reveal');
+  });
+});
+
+describe('KnowledgeAgent: the climax comes first', () => {
+  it('at CRITICAL, before the approach has happened, the other jumpscares wait', () => {
+    const { bus, clock, at } = setup();
+    expect(at(40_000).unavailable).toContainEqual({ event: 'crawler_rush', reason: 'climax_first' });
+    bus.emit('HORROR_EVENT_STARTED', { eventId: 'the_approach', durationMs: 4600 });
+    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'the_approach', cancelled: false });
+    clock.advance(25_000);
+    expect(at(65_000).unavailable.filter((u) => u.reason === 'climax_first')).toEqual([]);
   });
 });
 
 describe('KnowledgeAgent: scare rotation', () => {
   it('neither of the last two jumpscares can come next', () => {
     const { bus, clock, at } = setup();
-    for (const id of ['crawler_rush', 'face_reveal']) {
+    for (const id of ['the_approach', 'crawler_rush', 'face_reveal']) {
       at(40_000);
       bus.emit('HORROR_EVENT_STARTED', { eventId: id, durationMs: 3000 });
       bus.emit('HORROR_EVENT_COMPLETED', { eventId: id, cancelled: false });
