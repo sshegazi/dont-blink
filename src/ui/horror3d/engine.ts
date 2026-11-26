@@ -4,6 +4,7 @@ import { RUSH_MS, CRAWL_HIT, FACE_HIT, type VisualEffect } from '../../agents/ho
 import { wallTexture, floorTexture, ceilingTexture } from './textures';
 import { buildWatcher, buildCrawler, poseCrawler, buildFace, type Watcher, type Crawler, type Face } from './creatures';
 import { POST_VERTEX, POST_FRAGMENT } from './post';
+import { buildLocations, type Location } from './locations';
 
 /**
  * The horror window: a live 3D security-camera feed of a corridor somewhere in the facility,
@@ -63,6 +64,9 @@ export class HorrorEngine {
   private crawlerFace: Face | null = null;
   private now = () => this.frozen ?? performance.now();
 
+  /** The other cameras' rooms (CAM 03-05) and the one dim light the feed moves into whichever room is on screen. */
+  private locations: Location[] = [];
+  private roomLight = new THREE.PointLight(0xdfe8d6, 0, 22, 1.0);
   /** A full-viewport glow over the whole screen (the radiant pulse). */
   private radiance: HTMLDivElement;
 
@@ -105,7 +109,8 @@ export class HorrorEngine {
     this.cam1.lookAt(-0.15, 1.3, -20);
     this.cam2.position.set(-1.05, 2.62, -11);
     this.cam2.lookAt(0.5, 1.9, 1);
-    this.scene.add(this.ambient, this.ir);
+    this.scene.add(this.ambient, this.ir, this.roomLight);
+    this.locations = buildLocations(this.scene, pale, black);
     this.scene.fog = new THREE.FogExp2(0x010201, 0.034);
     this.scene.background = new THREE.Color(0x000000);
 
@@ -197,7 +202,7 @@ export class HorrorEngine {
     const tw = Math.min(560, w), th = Math.max(2, Math.round((tw * h) / w));
     this.target.setSize(tw, th);
     (this.post.uniforms.uRes!.value as THREE.Vector2).set(tw, th);
-    for (const c of [this.cam1, this.cam2]) { c.aspect = w / h; c.updateProjectionMatrix(); }
+    for (const c of [this.cam1, this.cam2, ...this.locations.map((l) => l.camera)]) { c.aspect = w / h; c.updateProjectionMatrix(); }
   }
 
   private buildCorridor() {
@@ -317,7 +322,9 @@ export class HorrorEngine {
     this.ambient.intensity = 0.04 + 0.05 * light;
 
     // ---- camera ----------------------------------------------------------------
-    const cam = cam2 && !paused ? this.cam2 : this.cam1;
+    // another camera on screen? (CAM 03-05: the tour of the facility, or an ambush there)
+    const room = paused ? null : this.locations.map((l) => ({ l, a: this.active(l.id) })).find((x) => x.a) ?? null;
+    const cam = room ? room.l.camera : cam2 && !paused ? this.cam2 : this.cam1;
     this.cam1.position.set(0.85, 2.3, 1.2);
     this.cam1.lookAt(-0.15, 1.3, -20);
     this.cam1.rotation.z += Math.sin(time * 0.7) * 0.002; // the mount hums
@@ -330,6 +337,28 @@ export class HorrorEngine {
     const forward = new THREE.Vector3(); this.cam1.getWorldDirection(forward);
     this.ir.position.copy(this.cam1.position);
     this.ir.intensity = lowlight ? 0 : 1.1; // the camera's own infrared lamp: pale things glow
+    // the rooms: lit by their camera's infrared lamp and one dim, slightly unsteady room light
+    this.roomLight.intensity = 0;
+    for (const l of this.locations) l.figure.root.visible = false;
+    if (room) {
+      this.ir.position.copy(room.l.camera.position);
+      this.roomLight.position.copy(room.l.lamp);
+      this.roomLight.intensity = 4.2 * (0.85 + 0.15 * Math.sin(time * 9.0) * Math.sin(time * 2.3));
+      this.ambient.intensity = 0.16;
+      this.ir.intensity = 2.2;
+      const pose = room.a!.v.pose ?? 0, f = room.l.figure;
+      if (pose > 0) {
+        const spot = room.l.spots[pose === 3 ? 1 : 0] ?? room.l.spots[0]!;
+        f.root.visible = true;
+        f.root.position.copy(spot);
+        f.root.rotation.set(0, 0, 0);
+        const c = room.l.camera.position;
+        f.root.lookAt(c.x, spot.y, c.z);
+        if (pose === 2) f.root.rotateY(Math.PI);                       // its back to you, facing the wall
+        f.head.rotation.set(pose === 1 && room.l.id === 'cam3' ? -0.45 : 0.05, 0, pose === 3 ? 0.35 : 0.12); // looking up the stairs / tilted
+        f.body.scale.y = 1 + Math.sin(time * 1.3) * 0.004;
+      }
+    }
 
     // ---- the Watcher -----------------------------------------------------------
     const w = this.watcher;
@@ -523,7 +552,7 @@ export class HorrorEngine {
     }
 
     // ---- ambush: the crawler hanging right in front of the camera on screen (upside down, mouth open) ----------
-    const lensCam = cam === this.cam2 ? this.cam2 : this.cam1;
+    const lensCam = cam;
     const lensF = new THREE.Vector3(); lensCam.getWorldDirection(lensF);
     if (ambC) {
       c.root.visible = true;
@@ -600,10 +629,10 @@ export class HorrorEngine {
       noise = 0.1 + 0.25 * r;
     } else if (lowlight) { gain = 1.5; noise = 0.18; }
     if (hitting || ambush) { gain = Math.max(gain, 1.6); noise = 0.17; }
-    if (cam2) noise += 0.05;
+    if (cam2 || room) noise += 0.05;
     u.uGain!.value = gain;
     u.uNoise!.value = noise;
-    u.uMono!.value = cam2 ? 1 : 0;
+    u.uMono!.value = cam2 || room ? 1 : 0;   // the other security cameras are grey
     const tear = glitch ? 1 : blackout && blackout.t < 90 ? 0.8 : cam2 && (cam2.t < 250 || cam2.t > cam2.v.durationMs - 300) ? 1 : (!this.locked && Math.sin(time * 0.37) > 0.995 ? 0.25 : 0);
     u.uGlitch!.value = tear;
     u.uBlack!.value = blackout && blackout.t > 60 ? 1 : 0;
@@ -622,7 +651,10 @@ export class HorrorEngine {
     // ---- HUD and full-screen takeover -------------------------------------------
     const takeover = !!hitting || !!ambush;
     this.screen.classList.toggle('feed-takeover', !!takeover);
-    this.hud.dataset.cam = cam2 ? '02' : '01';
+    this.hud.dataset.cam = room ? room.l.label.slice(-2) : cam2 ? '02' : '01';
+    const tag = this.hud.querySelector('.feed-tag');
+    const tagText = room ? room.l.tag : 'SUBLEVEL 3 · EAST';
+    if (tag && tag.textContent !== tagText) tag.textContent = tagText;
     this.hud.dataset.lowlight = lowlight && lowlight.t < FACE_HIT ? '1' : '0';
 
     this.renderer.setRenderTarget(this.target);

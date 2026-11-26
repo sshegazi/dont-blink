@@ -127,6 +127,17 @@ describe('Horror library (events are data)', () => {
     expect(cut.find((c) => c.kind === 'visual' && c.effect === 'cam2')!.atMs).toBe(0);
     expect(cut.find((c) => c.kind === 'visual' && c.effect === 'ambush_crawler')!.atMs).toBe(0);
   });
+  it('the camera tour cuts through the other cameras, and back on CAM 01 the Watcher has come one step closer', () => {
+    for (const version of HORROR_SCRIPTS.cam_tour!.takes!) {
+      const cams = version.cues.filter((c) => c.kind === 'visual' && ['cam3', 'cam4', 'cam5'].includes(c.effect));
+      expect(cams.length).toBeGreaterThanOrEqual(2);
+      const lastCut = Math.max(...cams.map((c) => c.atMs + (c as { durationMs: number }).durationMs));
+      expect(version.cues.some((c) => c.kind === 'scene' && c.watcher === 'closer' && c.atMs === lastCut)).toBe(true);
+    }
+    // a take that returns to the same room finds the figure closer and facing you
+    const back = HORROR_SCRIPTS.cam_tour!.takes![1]!.cues.filter((c) => c.kind === 'visual' && c.effect === 'cam4') as { pose?: number }[];
+    expect(back.map((c) => c.pose)).toEqual([2, 3]);
+  });
   it('the radiant glow only ever comes with a flash at the same moment', () => {
     for (const f of EVENT_FRAMES) for (const sc of versions(f.id)) for (const c of sc.cues) {
       if (c.kind === 'visual' && c.effect === 'radiance') {

@@ -20,6 +20,9 @@
 .feed-cam { right: 4%; top: 5%; }
 .feed-hud[data-cam='01'] .feed-cam::after { content: 'CAM 01'; }
 .feed-hud[data-cam='02'] .feed-cam::after { content: 'CAM 02'; }
+.feed-hud[data-cam='03'] .feed-cam::after { content: 'CAM 03'; }
+.feed-hud[data-cam='04'] .feed-cam::after { content: 'CAM 04'; }
+.feed-hud[data-cam='05'] .feed-cam::after { content: 'CAM 05'; }
 .feed-time { left: 4%; bottom: 5%; }
 .feed-tag { right: 4%; bottom: 5%; opacity: 0.7; }
 .feed-low { left: 50%; top: 50%; translate: -50% -50%; font-size: 1.6em; color: #f2f2e8; text-shadow: none; opacity: 0; letter-spacing: 0.3em; }

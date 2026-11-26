@@ -22,6 +22,9 @@ export type VisualEffect =
   | 'silhouette' // something stands in the middle of the corridor (seen in the flashes)
   | 'unfold'     // a crouched thing at the end of the corridor slowly stands up
   | 'cam2'       // the feed cuts to camera 2, high in a corner, looking back at camera 1
+  | 'cam3'       // the feed cuts to CAM 03, the stairwell (pose: where the figure is)
+  | 'cam4'       // the feed cuts to CAM 04, the intake room
+  | 'cam5'       // the feed cuts to CAM 05, the long pale west-wing hallway
   | 'crawler'    // the crawler comes along the ceiling and drops at the camera
   | 'lowlight'   // darkness, LOW LIGHT, the exposure creeps up: the Face is right there
   | 'approach'   // the Watcher lunges into the lens (climax)
@@ -52,6 +55,9 @@ export interface VisualCue {
   durationMs: number;
   /** A sudden brightness jump. Goes through the flash limiter; reduced effects never flash. */
   flash?: boolean;
+  /** For the other cameras: the figure in that room. 0 nobody, 1 far and facing the camera, 2 far with its back
+   *  turned (facing the wall), 3 much closer, facing the camera. */
+  pose?: 0 | 1 | 2 | 3;
 }
 /**
  * Where a sound comes from, around the player (who faces the screen). The game turns these into
@@ -112,6 +118,8 @@ export const isStinger = (s: SoundId): boolean => s.startsWith('sting_') || s ==
 
 const flash = (atMs: number): VisualCue => ({ kind: 'visual', effect: 'flash', atMs, durationMs: 220, flash: true });
 const v = (effect: VisualEffect, atMs: number, durationMs: number): VisualCue => ({ kind: 'visual', effect, atMs, durationMs });
+/** A cut to another camera, with its room's figure posed (see VisualCue.pose). */
+const cut = (effect: 'cam3' | 'cam4' | 'cam5', atMs: number, durationMs: number, pose: 0 | 1 | 2 | 3): VisualCue => ({ kind: 'visual', effect, atMs, durationMs, pose });
 const a = (sound: SoundId, atMs: number, durationMs: number, gain: number, pos?: Place, to?: Place): AudioCue =>
   ({ kind: 'audio', sound, atMs, durationMs, gain, ...(pos ? { pos } : {}), ...(to ? { to } : {}) });
 /** A placed sound (3D), optionally travelling from `pos` to `to`. */
@@ -158,6 +166,23 @@ function ambushHit(at: number, sting: RecordedId, creature: 'ambush_face' | 'amb
 function ambushReduced(at: number, sting: RecordedId, creature: 'ambush_face' | 'ambush_crawler', early = 0): Cue[] {
   const ms = RECORDED[sting].ms;
   return [v(creature, at - early, ms + early), a(sting, at, ms, 0.35), v('blackout', at + ms, 500)];
+}
+
+/**
+ * A tour of the other cameras: each cut lasts ~1.3 s with a burst of static between, then back to CAM 01, where the
+ * Watcher has come one step closer while you were looking elsewhere.
+ */
+function tourTake(cuts: readonly (readonly ['cam3' | 'cam4' | 'cam5', 0 | 1 | 2 | 3])[], soft = false): Cue[] {
+  const out: Cue[] = [];
+  let t = 0;
+  for (const [cam, pose] of cuts) {
+    out.push(cut(cam, t, 1300, pose), a('static', t, 160, soft ? 0.15 : 0.3));
+    if (!soft) out.push(v('glitch', t, 140));
+    t += 1300;
+  }
+  out.push(a('static', t, 160, soft ? 0.15 : 0.3), { kind: 'scene', atMs: t, watcher: 'closer' });
+  if (!soft) out.push(v('glitch', t, 160));
+  return out;
 }
 
 // The crawler: 0-1.3 s it comes along the corridor (ceiling, floor or wall, by take), a whisper, silence, the hit.
@@ -392,6 +417,9 @@ export const HORROR_SCRIPTS: Readonly<Record<string, Script>> = {
       { cues: [v('cam2', 0, 1700), a('static', 0, 200, 0.3), a('static', 1700, 150, 0.3),
         ...ambushHit(1700, 'sting_ambush', 'ambush_face')],
         reduced: [v('cam2', 0, 1700), ...ambushReduced(1700, 'sting_ambush', 'ambush_face')] },
+      // 2: the feed cuts to the stairwell... and the face is already right in front of that camera
+      { cues: [cut('cam3', 0, 1500, 0), a('static', 0, 200, 0.3), ...ambushHit(380, 'sting_ambush_c', 'ambush_face', 380)],
+        reduced: [cut('cam3', 0, 1500, 0), ...ambushReduced(380, 'sting_ambush_c', 'ambush_face', 380)] },
     ],
     reduced: [v('cam2', 0, 1100), ...ambushReduced(380, 'sting_ambush_b', 'ambush_crawler', 380)],
   },
@@ -419,6 +447,19 @@ export const HORROR_SCRIPTS: Readonly<Record<string, Script>> = {
       ...ambushReduced(3100, 'sting_ambush_b', 'ambush_crawler'),
       { kind: 'scene', atMs: 3100, watcher: 1, dark: 0.45 }, // it was dragged away... and it is back at the far end, watching
     ],
+  },
+  // ---- The other cameras: the feed cycles through the facility, then back to CAM 01, where the Watcher has moved ----
+  cam_tour: {
+    cues: tourTake([[ 'cam3', 1 ], [ 'cam4', 2 ]]),
+    takes: [
+      // something at the bottom of the stairs, looking up; someone in the corner facing the wall; back: it is closer
+      { cues: tourTake([['cam3', 1], ['cam4', 2]]), reduced: tourTake([['cam3', 1], ['cam4', 2]], true) },
+      // the corner, the empty hall... the corner again: it has turned around and come closer
+      { cues: tourTake([['cam4', 2], ['cam5', 0], ['cam4', 3]]), reduced: tourTake([['cam4', 2], ['cam5', 0], ['cam4', 3]], true) },
+      // something far down the pale hallway; the stairwell, empty; the hallway again: it is much closer
+      { cues: tourTake([['cam5', 1], ['cam3', 0], ['cam5', 3]]), reduced: tourTake([['cam5', 1], ['cam3', 0], ['cam5', 3]], true) },
+    ],
+    reduced: tourTake([['cam3', 1], ['cam4', 2]], true),
   },
   // ---- Overtime (only after pacing.overtimeMs: for visitors who will not blink) --------------------------
   surge: {
