@@ -142,6 +142,17 @@ calls for an invisible object, so a face that started without a grin could never
   as if the camera puzzles it, breathing. Then the crawler drops from the ceiling onto its head and drags it away
   down the corridor (a crunch and a snarl), and turns to the lens and screams. The Watcher is gone afterwards.
 
+## Old structure kept, new scares added on top (user: "dont remove them just add")
+
+The additions had crowded the original run out: the Watcher stood in the corridor ~72% of a run instead of ~90%,
+stepped closer half as often, and the face scare, distorted voice and CAM 02 cut nearly disappeared. Restored:
+the Watcher's own face (`FaceKind` 'watcher': the chalk-white human face, smiling wider each step), the face
+scare's full 3.6 s build-up, the Watcher stays through the standoff (dragged off, it is back at the far end) and
+keeps stepping in overtime, `watcher_step` every 9 s at most. The new scares rank below the classics (lower
+strain, longer cooldowns, from DANGER) so they fill the gaps between them. Simulated (16 seeds, 3 min): the first
+45 s play exactly like the original (footsteps, flicker, the Watcher appears, steps closer, crawler, distorted
+voice, the approach), the Watcher is in the corridor ~87% of the run, and every scare old and new appears.
+
 ## Exhibition pacing
 
 The game is for a booth: fast-ish, fun, unforgettable, without boring a visitor or overwhelming them at the start. Threat tiers now start at 6 s (UNEASY), 16 s (DANGER) and 35 s (CRITICAL); the Director decides every 3 s; and a Knowledge Base rule (SCARE-DUE) makes sure a jumpscare comes at least every 11 s once past CALM (teasers step aside; the Director still chooses between the scares, the Watcher and waiting). Measured over 16 simulated runs: footsteps behind you at 2 s, the Watcher at 8-17 s, the **first jumpscare at 17-26 s**, the **climax at 35-71 s in 16 of 16 runs** (most at 35-44 s), and **3 jumpscares in the first minute of every run**.

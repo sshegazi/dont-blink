@@ -121,7 +121,7 @@ export class HorrorEngine {
     this.face.root.visible = false;
     this.scene.add(this.face.root);
     // The Watcher gets the same human face, but chalk white like a mannequin: a person, smoothed over.
-    this.watcherFace = buildFace(geometry, null, 0xe4e0d6, 'mannequin');
+    this.watcherFace = buildFace(geometry, null, 0xe4e0d6, 'watcher');
     this.watcherFace.root.scale.setScalar(1.35);
     this.watcherFace.root.position.set(0, 0.05, -0.02);
     this.watcher.head.children.forEach((c) => { c.visible = false; });
@@ -343,9 +343,9 @@ export class HorrorEngine {
       // the closer it is, the more it seems to breathe
       w.body.scale.y = 1 + Math.sin(time * 1.3) * 0.004 * scene.watcher;
       if (this.watcherFace) {
-        // a smooth blank mask, eyes closed; the seam where its mouth should be grows a little each time it is closer
+        // it smiles a little more each time it is closer
         const u = this.watcherFace.uniforms;
-        u.uJaw.value = 0; u.uGrin.value = 0.12 * scene.watcher; u.uSpread.value = 0; u.uEyes.value = 0;
+        u.uJaw.value = 0.04 * scene.watcher; u.uGrin.value = 0.2 * scene.watcher; u.uSpread.value = 0.15 * scene.watcher; u.uEyes.value = 1; u.uOpen.value = 1;
         this.watcherFace.root.rotation.set(0, 0, 0);
       }
       if (approach && approach.v.variant === 'full') {
@@ -485,7 +485,7 @@ export class HorrorEngine {
       w.body.scale.y = 1 + Math.sin(time * 1.3) * 0.004;
       if (this.watcherFace) {
         const u = this.watcherFace.uniforms;
-        u.uJaw.value = 0; u.uGrin.value = 0.25; u.uSpread.value = 0; u.uEyes.value = 0; u.uOpen.value = 1;
+        u.uJaw.value = 0.04; u.uGrin.value = 0.3; u.uSpread.value = 0.2; u.uEyes.value = 1; u.uOpen.value = 1;
         w.root.updateMatrixWorld(true);
         this.watcherFace.root.lookAt(this.cam1.position);
         this.watcherFace.root.rotateZ(tilt * 0.6);

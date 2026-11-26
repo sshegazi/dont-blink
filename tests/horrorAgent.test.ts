@@ -238,12 +238,12 @@ describe('Horror Agent: execution', () => {
     h.startRun();
     h.select('face_reveal');
     expect(h.agent.getSnapshot().visuals.map((v) => v.effect)).toEqual(['lowlight']);
-    h.advance(2550);
+    h.advance(3550);
     expect(h.audio.played.map((p) => p.sound)).toEqual(['breath_wet', 'inhale', 'whisper']);
     const inhale = h.audio.played[1]!.where!.from;
     expect(Math.hypot(inhale.x, inhale.z)).toBeLessThan(1);         // right beside the player
     expect(inhale.x).toBeLessThan(0);                                // on the left
-    expect(h.audio.silences).toEqual([350]);
+    expect(h.audio.silences).toEqual([400]);
     h.advance(100);
     expect(h.audio.played.at(-1)?.sound).toMatch(/^sting_face/);
     expect(h.agent.getSnapshot().visuals.map((v) => v.effect)).toEqual(expect.arrayContaining(['lowlight', 'scare']));

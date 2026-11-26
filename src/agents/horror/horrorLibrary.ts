@@ -182,15 +182,15 @@ function crawlerReduced(sting: RecordedId): Cue[] {
   ];
 }
 // The face: black, LOW LIGHT, wet breathing at the lens, an inhale beside you, a whisper, silence, the hit.
-export const FACE_HIT = 2600;
+export const FACE_HIT = 3600;
 function faceTake(sting: RecordedId): Cue[] {
   return [
     { kind: 'ambient', atMs: 0, level: 0 },
     v('lowlight', 0, FACE_HIT + RECORDED[sting].ms),
-    p('breath_wet', 400, 1800, 0.55, 'center'),
-    p('inhale', 1400, SAMPLE_MS.inhale, 0.7, 'beside_left'),
-    p('whisper', 1950, 250, 0.3, 'beside_right'),
-    { kind: 'silence', atMs: 2250, durationMs: 350 },
+    p('breath_wet', 700, 2600, 0.55, 'center'),
+    p('inhale', 2500, SAMPLE_MS.inhale, 0.7, 'beside_left'),
+    p('whisper', 3050, 300, 0.3, 'beside_right'),
+    { kind: 'silence', atMs: 3200, durationMs: 400 },
     ...hit(FACE_HIT, sting),
   ];
 }
@@ -198,8 +198,8 @@ function faceReduced(sting: RecordedId): Cue[] {
   return [
     { kind: 'ambient', atMs: 0, level: 0.3 },
     v('lowlight', 0, FACE_HIT + RECORDED[sting].ms),
-    p('breath_wet', 400, 1800, 0.35, 'center'),
-    { kind: 'silence', atMs: 2250, durationMs: 350 },
+    p('breath_wet', 700, 2600, 0.35, 'center'),
+    { kind: 'silence', atMs: 3200, durationMs: 400 },
     a(sting, FACE_HIT, RECORDED[sting].ms, 0.35),
     v('blackout', FACE_HIT + RECORDED[sting].ms, 600),
   ];
@@ -408,7 +408,7 @@ export const HORROR_SCRIPTS: Readonly<Record<string, Script>> = {
       a('bone_crunch', 2700, 900, 0.9, 'above'),
       a('growl_beast', 2720, 800, 0.8, 'above'),
       ...ambushHit(3100, 'sting_ambush_b', 'ambush_crawler'),
-      { kind: 'scene', atMs: 3100, watcher: 0, dark: 0.45 }, // it was taken
+      { kind: 'scene', atMs: 3100, watcher: 1, dark: 0.45 }, // it was dragged away... and it is back at the far end, watching
     ],
     reduced: [
       { kind: 'scene', atMs: 0, dark: 0.7 },
@@ -417,7 +417,7 @@ export const HORROR_SCRIPTS: Readonly<Record<string, Script>> = {
       v('snatch', 2700, 400),
       a('bone_crunch', 2700, 900, 0.4, 'above'),
       ...ambushReduced(3100, 'sting_ambush_b', 'ambush_crawler'),
-      { kind: 'scene', atMs: 3100, watcher: 0, dark: 0.45 }, // it was taken
+      { kind: 'scene', atMs: 3100, watcher: 1, dark: 0.45 }, // it was dragged away... and it is back at the far end, watching
     ],
   },
   // ---- Overtime (only after pacing.overtimeMs: for visitors who will not blink) --------------------------

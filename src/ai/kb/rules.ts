@@ -70,9 +70,9 @@ export function buildDefaultRules(settings: Settings = DEFAULT_SETTINGS): Rule[]
       conditions: [when('survival', '?s'), cmp('?s', '<', settings.pacing.overtimeMs), when('event', id)],
       effects: [pat('unavailable', id, 'not_overtime')],
     })),
-    ...(['ambient', 'watcher'] as const).map((fam): Rule => ({
+    ...(['ambient'] as const).map((fam): Rule => ({
       id: `OVERTIME-PRESSURE-${fam.toUpperCase()}`, stratum: 0,
-      description: `In overtime a scare is due after only ${settings.pacing.overtimeScareDueMs / 1000}s: ${fam} teasers step aside.`,
+      description: `In overtime a scare is due after only ${settings.pacing.overtimeScareDueMs / 1000}s: ${fam} teasers step aside (the Watcher keeps coming).`,
       conditions: [when('survival', '?v'), cmp('?v', '>=', settings.pacing.overtimeMs), when('sinceScare', '?s'), cmp('?s', '>=', settings.pacing.overtimeScareDueMs), when('family', '?e', fam)],
       effects: [pat('unavailable', '?e', 'scare_due')],
     })),
