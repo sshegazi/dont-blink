@@ -167,6 +167,24 @@
   "lufs": -11.3,
   "peak_db": -1.5
  },
+ "sting_ambush": {
+  "role": "sting",
+  "seconds": 0.72,
+  "lufs": -10.7,
+  "peak_db": -1.5
+ },
+ "sting_ambush_b": {
+  "role": "sting",
+  "seconds": 0.72,
+  "lufs": -10.3,
+  "peak_db": -1.5
+ },
+ "sting_ambush_c": {
+  "role": "sting",
+  "seconds": 0.72,
+  "lufs": -11.3,
+  "peak_db": -1.5
+ },
  "sting_short": {
   "role": "sting",
   "seconds": 1.6,

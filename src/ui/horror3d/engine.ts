@@ -63,7 +63,14 @@ export class HorrorEngine {
   private crawlerFace: Face | null = null;
   private now = () => this.frozen ?? performance.now();
 
+  /** A full-viewport glow over the whole screen (the radiant pulse). */
+  private radiance: HTMLDivElement;
+
   constructor(private canvas: HTMLCanvasElement, private screen: HTMLElement, private hud: HTMLElement) {
+    this.radiance = document.createElement('div');
+    this.radiance.className = 'radiance';
+    this.radiance.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(this.radiance);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(1);
     this.target = new THREE.WebGLRenderTarget(480, 270, { depthBuffer: true });
@@ -168,6 +175,7 @@ export class HorrorEngine {
     this.target.dispose();
     this.post.dispose();
     this.renderer.dispose();
+    this.radiance.remove();
   }
 
   // ---------------------------------------------------------------------------
@@ -270,6 +278,9 @@ export class HorrorEngine {
     const rushE = !hitting ? 0 : hitT >= RUSH_MS ? 1 : Math.pow((Math.floor(hitT / 50) * 50) / RUSH_MS, 2.2); // at the lens exactly on the hit
     const atLens = !!hitting && hitT >= RUSH_MS;
     if (!hitting) this.hitFrom = null;
+    // an ambush: no rush, the creature is simply at the lens of whichever camera is on screen
+    const ambF = this.active('ambush_face'), ambC = this.active('ambush_crawler');
+    const ambush = !paused ? [ambF, ambC].find((a) => a && a.v.variant === 'full') ?? null : null;
 
     // ---- light ---------------------------------------------------------------
     let light = paused ? 0.9 : 1 - scene.dark * 0.85;
@@ -291,9 +302,9 @@ export class HorrorEngine {
     this.cam1.position.set(0.85, 2.3, 1.2);
     this.cam1.lookAt(-0.15, 1.3, -20);
     this.cam1.rotation.z += Math.sin(time * 0.7) * 0.002; // the mount hums
-    if ((jolt && jolt.v.variant === 'full') || atLens) {
+    if ((jolt && jolt.v.variant === 'full') || atLens || ambush) {
       // knocked on the hit, and it keeps shaking while the thing is at the lens
-      const k = (jolt && jolt.v.variant === 'full' ? Math.max(0, 1 - jolt.t / jolt.v.durationMs) * 0.09 : 0) + (atLens ? 0.012 : 0);
+      const k = (jolt && jolt.v.variant === 'full' ? Math.max(0, 1 - jolt.t / jolt.v.durationMs) * 0.09 : 0) + (atLens || ambush ? 0.012 : 0);
       this.cam1.position.x += (Math.random() - 0.5) * k; this.cam1.position.y += (Math.random() - 0.5) * k;
       this.cam1.rotation.z += (Math.random() - 0.5) * k;
     }
@@ -426,6 +437,29 @@ export class HorrorEngine {
       c.head.rotation.set(0, cam2.t > 2300 ? Math.min(1, (cam2.t - 2300) / 400) * 0.9 : 0, cam2.t > 2300 ? 0.5 : 0);
     }
 
+    // ---- ambush: the crawler hanging right in front of the camera on screen (upside down, mouth open) ----------
+    const lensCam = cam === this.cam2 ? this.cam2 : this.cam1;
+    const lensF = new THREE.Vector3(); lensCam.getWorldDirection(lensF);
+    if (ambC) {
+      c.root.visible = true;
+      c.root.position.copy(lensCam.position);
+      c.root.rotation.set(0, 0, 0);
+      c.root.lookAt(lensCam.position.clone().add(lensF));
+      c.root.rotateX(-0.25);
+      poseCrawler(c, time, 1, 1);
+      c.jaw.rotation.x = 1.1;
+      if (this.crawlerFace) { const u = this.crawlerFace.uniforms; u.uJaw.value = 1; u.uGrin.value = 1; u.uSpread.value = 1; }
+      c.root.updateMatrixWorld(true);
+      const headAt = new THREE.Vector3(); c.head.getWorldPosition(headAt);
+      c.root.position.add(lensCam.position.clone().add(lensF.clone().multiplyScalar(0.42)).sub(headAt));
+      if (this.crawlerFace) {
+        c.root.updateMatrixWorld(true);
+        this.crawlerFace.root.lookAt(lensCam.position);
+        this.crawlerFace.root.rotateZ(Math.PI + Math.sin(time * 30) * 0.07);
+      }
+      this.ir.position.copy(lensCam.position); this.ir.intensity = 1.8;
+    }
+
     // ---- the face in the dark --------------------------------------------------
     const face = this.face;
     const faceObj = face ? face.root : this.fallbackFace;
@@ -458,6 +492,16 @@ export class HorrorEngine {
       }
       this.ir.intensity = 1.2;
     }
+    if (ambF) {
+      // no warning: it is simply there, at the lens, grinning, head tilted
+      faceObj.visible = true;
+      const p = lensCam.position.clone().add(lensF.clone().multiplyScalar(0.3));
+      faceObj.position.set(p.x, p.y - 0.03, p.z);
+      faceObj.lookAt(lensCam.position);
+      faceObj.rotateZ(-0.34 + Math.sin(time * 45) * 0.05);
+      if (face) { const u = face.uniforms; u.uGrin.value = 1; u.uSpread.value = 1; u.uJaw.value = Math.min(0.75, ambF.t / 200); }
+      this.ir.position.copy(lensCam.position); this.ir.intensity = 1.3;
+    }
 
     // ---- post ------------------------------------------------------------------
     const u = this.post.uniforms;
@@ -469,7 +513,7 @@ export class HorrorEngine {
       gain = 0.05 + 1.25 * Math.pow(r, 1.6);
       noise = 0.1 + 0.25 * r;
     } else if (lowlight) { gain = 1.5; noise = 0.18; }
-    if (hitting) { gain = Math.max(gain, 1.6); noise = 0.17; }
+    if (hitting || ambush) { gain = Math.max(gain, 1.6); noise = 0.17; }
     if (cam2) noise += 0.05;
     u.uGain!.value = gain;
     u.uNoise!.value = noise;
@@ -477,13 +521,18 @@ export class HorrorEngine {
     const tear = glitch ? 1 : blackout && blackout.t < 90 ? 0.8 : cam2 && (cam2.t < 250 || cam2.t > cam2.v.durationMs - 300) ? 1 : (!this.locked && Math.sin(time * 0.37) > 0.995 ? 0.25 : 0);
     u.uGlitch!.value = tear;
     u.uBlack!.value = blackout && blackout.t > 60 ? 1 : 0;
-    u.uScare!.value = hitting ? 1 : 0;
+    u.uScare!.value = hitting || ambush ? 1 : 0;
     u.uScareT!.value = hitting ? hitT / 1000 : 0;
     // one red frame (two at most) on the hit: it rides on the flash the Horror Agent's limiter let through
-    u.uRed!.value = hitting && atLens && flashT < 75 ? 1 : 0;
+    u.uRed!.value = ((hitting && atLens) || ambush) && flashT < 75 ? 1 : 0;
+    // the radiant pulse: the WHOLE screen (not just the feed) blazes with light, then fades. It only ever rides on a
+    // flash the Horror Agent's limiter let through (max 3 per second), so repeated surges pulse, never strobe.
+    const rad = this.active('radiance');
+    const glow = rad && rad.v.variant === 'full' && flashT < 320 ? (flashT < 40 ? flashT / 40 : Math.pow(1 - (flashT - 40) / 280, 1.6)) : 0;
+    this.radiance.style.opacity = glow.toFixed(3);
 
     // ---- HUD and full-screen takeover -------------------------------------------
-    const takeover = !!hitting;
+    const takeover = !!hitting || !!ambush;
     this.screen.classList.toggle('feed-takeover', !!takeover);
     this.hud.dataset.cam = cam2 ? '02' : '01';
     this.hud.dataset.lowlight = lowlight && lowlight.t < FACE_HIT ? '1' : '0';

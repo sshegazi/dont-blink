@@ -57,8 +57,11 @@ export const EVENT_FRAMES: readonly EventFrame[] = [
   { id: 'cam_cut',         name: 'Camera 2',                       category: 'hybrid',  family: 'feed',    intensity: 2, baseStrain: 0.13, durationMs: 3500, cooldownMs: 26_000, minThreat: 1, settleMs: 2000 },
   { id: 'flicker',         name: 'The lights fail',                category: 'visual',  family: 'feed',    intensity: 2, baseStrain: 0.15, durationMs: 3000, cooldownMs: 30_000, minThreat: 1, settleMs: 2500 },
   { id: 'crawler_rush',    name: 'The crawler',                    category: 'hybrid',  family: 'scare',   intensity: 3, baseStrain: 0.2, durationMs: 3400, cooldownMs: 20_000, minThreat: 2, settleMs: 1500 },
-  { id: 'face_reveal',     name: 'Low light',                      category: 'hybrid',  family: 'scare',   intensity: 3, baseStrain: 0.2, durationMs: 5400, cooldownMs: 20_000, minThreat: 1, settleMs: 800 },
+  { id: 'face_reveal',     name: 'Low light',                      category: 'hybrid',  family: 'scare',   intensity: 3, baseStrain: 0.22, durationMs: 4300, cooldownMs: 20_000, minThreat: 1, settleMs: 800 },
   { id: 'the_approach',    name: 'The approach (climax)',          category: 'hybrid',  family: 'climax',  intensity: 3, baseStrain: 0.27, durationMs: 4600, cooldownMs: ONCE_PER_RUN, minThreat: 2, settleMs: 1700 },
+  // No-warning scares: no whisper, no silence first (so silence stops being a tell), and the camera-switch scares.
+  { id: 'ambush',          name: 'It is just there',               category: 'hybrid',  family: 'scare',   intensity: 3, baseStrain: 0.19, durationMs: 2600, cooldownMs: 30_000, minThreat: 1, settleMs: 1200 },
+  { id: 'cam_ambush',      name: 'Camera 2: it is already there',  category: 'hybrid',  family: 'scare',   intensity: 3, baseStrain: 0.19, durationMs: 3000, cooldownMs: 32_000, minThreat: 1, settleMs: 1200 },
   // Overtime only (rule OVERTIME-ONLY): for the visitor who will not blink.
   { id: 'surge',           name: 'The lights surge',               category: 'visual',  family: 'feed',    intensity: 2, baseStrain: 0.16, durationMs: 2600, cooldownMs: 12_000, minThreat: 3, settleMs: 800 },
   { id: 'the_return',      name: 'It came back',                   category: 'hybrid',  family: 'scare',   intensity: 3, baseStrain: 0.26, durationMs: 3800, cooldownMs: 24_000, minThreat: 3, settleMs: 1200 },

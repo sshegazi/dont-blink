@@ -300,6 +300,18 @@ write('sting_return', stinger(mix((chitter(RUSH, crunch, 7, 30, 110), 0.0, 0.5),
                               hitbody((rough(drive(pitch(roar, 1.15), 2.6), 0.5, seed=7), 1.0), (drive(pitch(scr_demon, 0.7), 2.5), 0.55), seed=7, sub_gain=1.5),
                               hold=0.75), -9, 'sting')
 
+# Ambush stingers: NO rush, no warning. The hit is on the very first sample (for scares that just happen: it is
+# simply there, or the camera cuts and it is already in front of the lens).
+def ambush(body, hold=0.72, cut=0.06):
+    y = pack(np.concatenate([body[:int(hold * SR)], np.zeros(max(0, int(hold * SR) - len(body)))]))
+    m = int(cut * SR); y[-m:] *= np.linspace(1, 0, m) ** 2
+    return y
+
+
+write('sting_ambush', ambush(hitbody((rough(drive(pitch(scr_demon, 1.12), 3.5), 0.5, seed=8), 1.0), (drive(pitch(scr_short, 0.9), 3.0), 0.5), shriek_f=1060, seed=8)), -9, 'sting')
+write('sting_ambush_b', ambush(hitbody((rough(drive(pitch(beast, 0.9), 3.0), 0.5, seed=9), 1.0), (drive(pitch(scr_long, 1.05), 3.0), 0.55), seed=9, sub_gain=1.5)), -9, 'sting')
+write('sting_ambush_c', ambush(hitbody((rough(drive(pitch(roar, 1.3), 2.8), 0.5, seed=10), 1.0), (drive(pitch(scr_short, 1.35), 3.0), 0.5), shriek_f=1310, seed=10)), -9, 'sting')
+
 short = onset(seg(S['scream_short'], 0.3, 1.2), 14)
 write('sting_short', squash(mix((drive(short, 3.0), 0.0, 1.0), (metal, 0.0, 0.4)), 2.0, 1.6), -14, 'sting')
 write('bass_hit', sub, -14, 'sting')

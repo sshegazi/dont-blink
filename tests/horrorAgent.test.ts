@@ -108,6 +108,32 @@ describe('Horror library (events are data)', () => {
      }
     }
   });
+  it('the ambush scares give NO warning: no silence or whisper before the hit, which lands with a flash and the radiant glow', () => {
+    for (const id of ['ambush', 'cam_ambush']) {
+      const script = HORROR_SCRIPTS[id]!;
+      expect(script.takes!.length, id).toBeGreaterThanOrEqual(2);
+      for (const version of script.takes!) {
+        const cues = version.cues;
+        const sting = cues.find((c): c is AudioCue => c.kind === 'audio' && c.sound.startsWith('sting_ambush'))!;
+        expect(cues.some((c) => c.kind === 'silence' && c.atMs < sting.atMs), id).toBe(false);
+        expect(cues.some((c) => c.kind === 'audio' && c.sound === 'whisper'), id).toBe(false);
+        expect(cues.some((c) => c.kind === 'visual' && c.flash && c.atMs === sting.atMs), id).toBe(true);
+        expect(cues.some((c) => c.kind === 'visual' && c.effect === 'radiance' && c.atMs === sting.atMs), id).toBe(true);
+        expect(cues.some((c) => c.kind === 'visual' && c.effect === 'blackout' && c.atMs === sting.atMs + sting.durationMs), id).toBe(true);
+      }
+    }
+    // the camera cut: CAM 02 comes on and the creature is already in front of it before it screams
+    const cut = HORROR_SCRIPTS.cam_ambush!.takes![0]!.cues;
+    expect(cut.find((c) => c.kind === 'visual' && c.effect === 'cam2')!.atMs).toBe(0);
+    expect(cut.find((c) => c.kind === 'visual' && c.effect === 'ambush_crawler')!.atMs).toBe(0);
+  });
+  it('the radiant glow only ever comes with a flash at the same moment', () => {
+    for (const f of EVENT_FRAMES) for (const sc of versions(f.id)) for (const c of sc.cues) {
+      if (c.kind === 'visual' && c.effect === 'radiance') {
+        expect(sc.cues.some((x) => x.kind === 'visual' && x.flash && x.atMs === c.atMs), f.id).toBe(true);
+      }
+    }
+  });
   it('scares come in several takes with different stingers, and the agent never repeats a take back to back', () => {
     for (const id of ['crawler_rush', 'face_reveal']) {
       const takes = HORROR_SCRIPTS[id]!.takes!;
@@ -212,12 +238,12 @@ describe('Horror Agent: execution', () => {
     h.startRun();
     h.select('face_reveal');
     expect(h.agent.getSnapshot().visuals.map((v) => v.effect)).toEqual(['lowlight']);
-    h.advance(3550);
+    h.advance(2550);
     expect(h.audio.played.map((p) => p.sound)).toEqual(['breath_wet', 'inhale', 'whisper']);
     const inhale = h.audio.played[1]!.where!.from;
     expect(Math.hypot(inhale.x, inhale.z)).toBeLessThan(1);         // right beside the player
     expect(inhale.x).toBeLessThan(0);                                // on the left
-    expect(h.audio.silences).toEqual([400]);
+    expect(h.audio.silences).toEqual([350]);
     h.advance(100);
     expect(h.audio.played.at(-1)?.sound).toMatch(/^sting_face/);
     expect(h.agent.getSnapshot().visuals.map((v) => v.effect)).toEqual(expect.arrayContaining(['lowlight', 'scare']));
