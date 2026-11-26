@@ -29,6 +29,8 @@ export type VisualEffect =
   | 'surge'      // the corridor lights surge harsh and white (always paired with a limited flash)
   | 'radiance'   // the WHOLE screen glows with radiant light (only while a limited flash is lit)
   | 'ambush_face'    // no warning: the face is simply at the lens of whichever camera is on screen
+  | 'standoff'   // the Watcher stands right in front of the camera, blank, head tilting, as if puzzled by it
+  | 'snatch'     // the crawler drops from the ceiling onto the Watcher and tears it away
   | 'ambush_crawler' // no warning: the crawler hangs right in front of whichever camera is on screen
   | 'cling';     // a tall thin figure clings high in the corner of the corridor, unannounced
 
@@ -392,6 +394,31 @@ export const HORROR_SCRIPTS: Readonly<Record<string, Script>> = {
         reduced: [v('cam2', 0, 1700), ...ambushReduced(1700, 'sting_ambush', 'ambush_face')] },
     ],
     reduced: [v('cam2', 0, 1100), ...ambushReduced(380, 'sting_ambush_b', 'ambush_crawler', 380)],
+  },
+  standoff: {
+    // The Watcher is suddenly right there, a metre from the lens: still, blank, its head tilting as if the camera
+    // puzzles it. Nothing happens. Breathing. Then the crawler drops from the ceiling onto it and tears it away,
+    // and turns to the lens and screams. (Flashes at 2.7 s and 3.1 s: 2 in that second.)
+    cues: [
+      { kind: 'scene', atMs: 0, dark: 0.75 },
+      v('standoff', 0, 3100),
+      p('breath_close', 400, 2200, 0.45, 'front'),
+      v('snatch', 2700, 400),
+      flash(2700),
+      a('bone_crunch', 2700, 900, 0.9, 'above'),
+      a('growl_beast', 2720, 800, 0.8, 'above'),
+      ...ambushHit(3100, 'sting_ambush_b', 'ambush_crawler'),
+      { kind: 'scene', atMs: 3100, watcher: 0, dark: 0.45 }, // it was taken
+    ],
+    reduced: [
+      { kind: 'scene', atMs: 0, dark: 0.7 },
+      v('standoff', 0, 3100),
+      p('breath_close', 400, 2200, 0.3, 'front'),
+      v('snatch', 2700, 400),
+      a('bone_crunch', 2700, 900, 0.4, 'above'),
+      ...ambushReduced(3100, 'sting_ambush_b', 'ambush_crawler'),
+      { kind: 'scene', atMs: 3100, watcher: 0, dark: 0.45 }, // it was taken
+    ],
   },
   // ---- Overtime (only after pacing.overtimeMs: for visitors who will not blink) --------------------------
   surge: {

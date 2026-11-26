@@ -174,7 +174,7 @@ export function poseCrawler(c: Crawler, t: number, speed: number, twitch = 0) {
 export interface Face {
   root: THREE.Group;
   /** uJaw: the jaw drops; uEyes: black pits; uGrin: a smile stretched past the cheeks, full of needle teeth; uSpread: eyes too big and too far apart. */
-  uniforms: { uJaw: { value: number }; uEyes: { value: number }; uGrin: { value: number }; uSpread: { value: number } };
+  uniforms: { uJaw: { value: number }; uEyes: { value: number }; uGrin: { value: number }; uSpread: { value: number }; uOpen: { value: number } };
 }
 
 /**
@@ -209,7 +209,7 @@ export function buildFace(geometry: THREE.BufferGeometry, map: THREE.Texture | n
   const front = g.boundingBox!.max.z;
   // Landmarks in the normalised head (measured on the scan, see tests/horror3d notes).
   const mouthY = -0.0075, eyeY = 0.05, eyeX = 0.021; // lip gap and eye centres (profile measured on the mesh; chin at -0.02, nose tip 0.04)
-  const uniforms = { uJaw: { value: 0 }, uEyes: { value: 1 }, uGrin: { value: 0 }, uSpread: { value: 0 } };
+  const uniforms = { uJaw: { value: 0 }, uEyes: { value: 1 }, uGrin: { value: 0 }, uSpread: { value: 0 }, uOpen: { value: 1 } };
   const mat = new THREE.MeshStandardMaterial({ map: map ?? undefined, color: map ? 0xffffff : tint, roughness: kind === 'crawler' ? 0.32 : kind === 'mannequin' ? 0.92 : 0.75, metalness: 0 });
   const F = (v: number) => v.toFixed(4);
   // per-creature reshaping of the scan, in head space (position), before the jaw and grin move it
@@ -263,8 +263,26 @@ export function buildFace(geometry: THREE.BufferGeometry, map: THREE.Texture | n
         vec2 eL = vec2(-ex, ${F(eyeY)}), eR = vec2(ex, ${F(eyeY)});
         float pit = min(length((vHead.xy - eL) * vec2(1.0, 1.35)), length((vHead.xy - eR) * vec2(1.0, 1.35)));
         float isFront = step(${F(front - 0.07)}, vHead.z);
-        float black = (1.0 - smoothstep(0.011, 0.02, pit)) * isFront * uEyes;
-        gl_FragColor.rgb *= 1.0 - black;`;
+        float black = (1.0 - smoothstep(0.011, 0.02, pit)) * isFront * uEyes * (1.0 - step(0.02, uSpread));
+        gl_FragColor.rgb *= 1.0 - black;
+        // the big eyes (as it comes for you): painted on the skin so they follow the face. Huge pale bulging eyes,
+        // bloodshot toward a bruised rim, a small grey iris and a pinprick pupil, staring straight ahead.
+        if (uSpread > 0.02) {
+          float R = 0.012 * (1.0 + 0.3 * uSpread);
+          vec2 pL = vHead.xy - vec2(-ex * (1.0 + 0.12 * uSpread), ${F(eyeY)}), pR = vHead.xy - vec2(ex * (1.0 + 0.12 * uSpread), ${F(eyeY)});
+          vec2 p = length(pL) < length(pR) ? pL : pR;
+          float d = length(p * vec2(0.85, 1.25)) / R;              // almond-ish: wider than tall
+          float eye = (1.0 - smoothstep(0.92, 1.0, d)) * isFront;
+          vec3 white = mix(vec3(0.93, 0.9, 0.82), vec3(0.55, 0.22, 0.18), smoothstep(0.55, 1.0, d) * 0.8);
+          float vein = smoothstep(0.75, 1.0, sin(atan(p.y, p.x) * 23.0) * 0.5 + 0.5) * smoothstep(0.45, 0.95, d);
+          white = mix(white, vec3(0.5, 0.08, 0.06), vein * 0.5);
+          float ir = length(p) / R;
+          vec3 col = mix(white, vec3(0.25, 0.24, 0.21), 1.0 - smoothstep(0.24, 0.28, ir));
+          col = mix(col, vec3(0.0), 1.0 - smoothstep(0.07, 0.1, ir));
+          col += vec3(0.9) * (1.0 - smoothstep(0.0, 0.05, length(p / R - vec2(-0.12, 0.14))));  // a wet glint
+          float rim = smoothstep(0.85, 1.0, d) * (1.0 - smoothstep(1.0, 1.35, d)) * isFront;
+          gl_FragColor.rgb = mix(gl_FragColor.rgb * (1.0 - 0.45 * rim), col, eye);
+        }`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uJaw = uniforms.uJaw;
     shader.uniforms.uEyes = uniforms.uEyes;
@@ -294,7 +312,7 @@ export function buildFace(geometry: THREE.BufferGeometry, map: THREE.Texture | n
   const head = new THREE.Mesh(g, mat);
   const cavity = new THREE.Mesh(new THREE.SphereGeometry(0.03, 16, 12), new THREE.MeshBasicMaterial({ color: 0x000000 }));
   cavity.scale.set(0.9, 0.8, 0.5);
-  cavity.position.set(0, mouthY - 0.006, front - 0.03);
+  cavity.position.set(0, mouthY - 0.006, front - (kind === 'mannequin' ? 0.05 : 0.03)); // the mask is shaved back: keep the hole behind it
   const root = new THREE.Group();
   root.add(cavity, head);
 
@@ -312,7 +330,7 @@ export function buildFace(geometry: THREE.BufferGeometry, map: THREE.Texture | n
   const sink = kind === 'mannequin' ? 0.012 : 0;
   grin.position.set(0, mouthY + 0.011, front - 0.009 - (kind === 'mannequin' ? 0.004 : 0)); // the crescent's dark band sits low in the texture: lift it over the lips
   const eyes = [-1, 1].map((side) => {
-    const e = overlay(EYE_TEXTURE(side), 0.026, 0.017, 0);
+    const e = overlay(kind === 'human' ? STARE_TEXTURE(side) : EYE_TEXTURE(side), 0.026, 0.017, 0);
     e.position.set(side * eyeX, eyeY, front - 0.019 - sink);
     e.rotation.y = side * 0.3;
     return e;
@@ -325,17 +343,20 @@ export function buildFace(geometry: THREE.BufferGeometry, map: THREE.Texture | n
     // (never toggle .visible here: onBeforeRender is not called for invisible objects, so it could never come back)
     const on = k > grinFrom;
     // past 1 the smile keeps stretching: wider than the face, and taller as the corners climb
-    grin.scale.set(0.55 + 0.45 * k, (0.8 + 0.35 * uniforms.uJaw.value) * (1 + 0.35 * Math.max(0, k - 1)), 1);
+    // uOpen: the mouth CUTS open: a thin slit that tears outward from the middle and gapes, teeth showing
+    const o = Math.min(1, Math.max(0, uniforms.uOpen.value));
+    grin.scale.set((0.55 + 0.45 * k) * (0.14 + 0.86 * o), (0.8 + 0.35 * uniforms.uJaw.value) * (1 + 0.35 * Math.max(0, k - 1)) * (0.12 + 0.88 * Math.sqrt(o)), 1);
     (grin.material as THREE.MeshBasicMaterial).opacity = on ? Math.min(1, k * 1.6) : 0;
   };
   for (const [i, e] of eyes.entries()) {
     const side = i === 0 ? -1 : 1;
     e.onBeforeRender = () => {
       const s = uniforms.uSpread.value;
-      const on = kind === 'human' && s > 0.02; // the mannequin's eyes open to blank black holes; the crawler has none
+      const on = false; // human: painted on the skin in the shader; mannequin: blank black holes; crawler: none
       e.position.x = side * eyeX * (1 + 0.38 * s);
-      e.position.z = front - 0.019 - sink - 0.006 * s; // wider set eyes sit further round the head
-      e.scale.setScalar(0.8 + 0.2 * s);
+      // wider set eyes sit further round the head; the face's big eyes bulge out past the brow (or the brow hides half)
+      e.position.z = kind === 'human' ? front - 0.008 - 0.004 * s : front - 0.019 - sink - 0.006 * s;
+      e.scale.setScalar(kind === 'human' ? 0.9 + 0.5 * s : 0.8 + 0.2 * s); // the face's eyes bulge, too big
       (e.material as THREE.MeshBasicMaterial).opacity = on ? Math.min(1, s * 1.5) : 0;
     };
   }
@@ -387,5 +408,40 @@ function EYE_TEXTURE(side: number): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   eyeTex[side] = t;
+  return t;
+}
+
+const stareTex: Partial<Record<number, THREE.CanvasTexture>> = {};
+/** The face in the dark: a huge, bulging, wet pale eye, bloodshot, with a pinprick pupil staring straight at you. */
+function STARE_TEXTURE(side: number): THREE.CanvasTexture {
+  if (stareTex[side]) return stareTex[side]!;
+  const c = document.createElement('canvas'); c.width = 256; c.height = 160;
+  const g = c.getContext('2d')!;
+  g.translate(128, 80); g.rotate(side * 0.12);
+  // an almond (pointed corners), not a circle: round reads as cartoon
+  const almond = () => { g.beginPath(); g.moveTo(-122, 4); g.bezierCurveTo(-60, -78, 60, -78, 122, -2); g.bezierCurveTo(60, 62, -60, 62, -122, 4); g.closePath(); };
+  g.save(); almond(); g.clip();
+  const white = g.createRadialGradient(0, 0, 8, 0, 0, 120);
+  white.addColorStop(0, '#f4f1e6'); white.addColorStop(0.7, '#d9d2c0'); white.addColorStop(1, '#7a5a50');
+  g.fillStyle = white; g.fillRect(-128, -80, 256, 160);
+  g.strokeStyle = 'rgba(120, 20, 20, 0.55)'; g.lineWidth = 1.6;        // blood vessels creeping in from the edges
+  for (let i = 0; i < 26; i++) {
+    const a = (i / 26) * Math.PI * 2 + Math.sin(i * 7.1) * 0.2;
+    let x = Math.cos(a) * 118, y = Math.sin(a) * 72;
+    g.beginPath(); g.moveTo(x, y);
+    for (let k = 0; k < 4; k++) { x *= 0.8; y *= 0.8; g.lineTo(x + Math.sin(i * 3 + k) * 7, y + Math.cos(i * 5 + k) * 5); }
+    g.stroke();
+  }
+  g.fillStyle = '#4a463c'; g.beginPath(); g.arc(-side * 6, -4, 13, 0, Math.PI * 2); g.fill();   // a small pale iris
+  g.fillStyle = '#000'; g.beginPath(); g.arc(-side * 6, -4, 4, 0, Math.PI * 2); g.fill();       // the pinprick pupil
+  g.fillStyle = 'rgba(255,255,255,0.85)'; g.beginPath(); g.arc(-side * 13, -11, 3, 0, Math.PI * 2); g.fill();
+  // no drawn outline: the edges sink into a bruised, wet socket
+  const rim = g.createRadialGradient(0, -6, 40, 0, -6, 128);
+  rim.addColorStop(0, 'rgba(60,20,15,0)'); rim.addColorStop(0.8, 'rgba(60,20,15,0.12)'); rim.addColorStop(1, 'rgba(25,8,6,0.85)');
+  //RIMTEST g.fillStyle = rim; g.fillRect(-128, -80, 256, 160);
+  g.restore();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  stareTex[side] = t;
   return t;
 }

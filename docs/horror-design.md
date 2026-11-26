@@ -132,6 +132,16 @@ dropping; the hold and the scream behind it are now ~1 s after the hit (stingers
 A bug fixed on the way: the grin and eye overlays toggled `.visible` inside `onBeforeRender`, which three.js never
 calls for an invisible object, so a face that started without a grin could never show one.
 
+## The mouth cuts open, the staring eyes, and the standoff
+
+- **The mouth cuts open** (`uOpen`): at the hit the grin starts as a thin slit and tears outward from the middle
+  over ~220 ms, teeth showing, then keeps widening (above).
+- **Big eyes** for the face in the dark: huge pale, bloodshot eyes with pinprick pupils, painted on the skin in the
+  shader (flat overlays were half hidden by the brow). The Watcher keeps blank black holes; the crawler has none.
+- **`standoff`** (a new scare): the Watcher is suddenly a metre from the lens, leaning in, blank, its head tilting
+  as if the camera puzzles it, breathing. Then the crawler drops from the ceiling onto its head and drags it away
+  down the corridor (a crunch and a snarl), and turns to the lens and screams. The Watcher is gone afterwards.
+
 ## Exhibition pacing
 
 The game is for a booth: fast-ish, fun, unforgettable, without boring a visitor or overwhelming them at the start. Threat tiers now start at 6 s (UNEASY), 16 s (DANGER) and 35 s (CRITICAL); the Director decides every 3 s; and a Knowledge Base rule (SCARE-DUE) makes sure a jumpscare comes at least every 11 s once past CALM (teasers step aside; the Director still chooses between the scares, the Watcher and waiting). Measured over 16 simulated runs: footsteps behind you at 2 s, the Watcher at 8-17 s, the **first jumpscare at 17-26 s**, the **climax at 35-71 s in 16 of 16 runs** (most at 35-44 s), and **3 jumpscares in the first minute of every run**.
