@@ -57,6 +57,8 @@ export class KnowledgeAgent {
   private lastEndAt: number | null = null;
   /** Survival time of the last jumpscare (scare or climax) this run; null = none yet. */
   private lastScareAt: number | null = null;
+  /** The last two jumpscares, newest first. */
+  private recentScares: string[] = [];
   private settleNeeded = 0;
   private stableSince = 0;
   private frames: readonly EventFrame[];
@@ -102,7 +104,7 @@ export class KnowledgeAgent {
       this.busy = true; this.executed.set(eventId, this.clock.now());
       const family = this.frames.find((f) => f.id === eventId)?.family;
       if (family === 'climax') this.climaxSpent = true;
-      if (family === 'scare' || family === 'climax') this.lastScareAt = this.survivalMs();
+      if (family === 'scare' || family === 'climax') { this.lastScareAt = this.survivalMs(); this.recentScares = [eventId, ...this.recentScares.filter((x) => x !== eventId)].slice(0, 2); }
       this.note('percept', `event ${eventId} started`); this.update();
     });
     bus.on('HORROR_EVENT_COMPLETED', ({ eventId }) => {
@@ -190,6 +192,8 @@ export class KnowledgeAgent {
     kb.set('watcher', this.watcher);
     if (this.phase === 'ACTIVE') kb.set('sinceScare', Math.round(this.survivalMs() - (this.lastScareAt ?? 0))); else kb.retractAll('sinceScare');
     if (this.climaxSpent) kb.set('climaxSpent', true); else kb.retractAll('climaxSpent');
+    kb.retractAll('recentScare');
+    if (this.phase === 'ACTIVE') for (const id of this.recentScares) kb.assert('recentScare', id);
     if (this.lastEndAt !== null && this.phase === 'ACTIVE') { kb.set('sinceLastEnd', Math.round(now - this.lastEndAt)); kb.set('settleNeeded', this.settleNeeded); }
     else { kb.retractAll('sinceLastEnd'); kb.retractAll('settleNeeded'); }
     if (this.phase === 'ACTIVE') kb.set('trackingStable', this.tracking === 'lost' ? 0 : Math.round(now - this.stableSince)); else kb.retractAll('trackingStable');
@@ -217,7 +221,7 @@ export class KnowledgeAgent {
     this.signs = []; this.executed.clear(); this.busy = false;
     this.tracking = 'unknown'; this.blink = false; this.prevRank = 0;
     this.watcher = 0; this.climaxSpent = false;
-    this.lastEndAt = null; this.settleNeeded = 0; this.stableSince = this.clock.now(); this.lastScareAt = null;
+    this.lastEndAt = null; this.settleNeeded = 0; this.stableSince = this.clock.now(); this.lastScareAt = null; this.recentScares = [];
   }
 
   private readThreat(): ThreatLevel {

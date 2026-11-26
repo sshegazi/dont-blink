@@ -64,3 +64,13 @@ Every one-shot can be placed around the listener (who faces the screen; +z is be
 - Offline renders: `scripts/render-audio.py` runs the real `WebAudioEngine` and the real `HorrorAgent` in headless Chrome (OfflineAudioContext, HRTF), writes WAV/MP3 and measures loudness, peaks and contrast.
 - Live game in Chrome: all clips decode (30 of 30), the ambience layer fires, all three scares break out to full screen and return, 6 flashes with none over the limit, no page errors.
 - Not checked: real speakers or headphones in the exhibition room, and how it feels to a person. That needs a playtest; master volume is in the top bar and Admin Mode.
+
+## Stingers, second version (after the playtests)
+
+The recorded playtest measured the old crawler stinger at only ~9 dB over the ambience, a flat 2 s wall with no
+attack, and the user disliked its sound outright. The stingers are now ~1 s and shaped like the picture
+(`stinger()` in `scripts/build-sfx.py`): a 0.38 s rush (accelerating insect clicking for the crawler, a sharp
+inhale for the face, a rising whoosh for the Watcher), the hit exactly 0.38 s in (impact transient, deep sub,
+snap, the scream), held ~0.6 s, then a 60 ms cut. A look-ahead limiter packs them: the hit sits at -8 to -10 dBFS
+RMS against a rush of -19 to -27. Seven stingers: three for the crawler, two for the face, the approach and the
+Watcher's return. The old crawler sound (the monster screech) is gone.

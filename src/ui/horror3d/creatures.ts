@@ -248,7 +248,7 @@ export function buildFace(geometry: THREE.BufferGeometry, map: THREE.Texture | n
     return m;
   };
   const grin = overlay(GRIN_TEXTURE(), 0.1, 0.045, 14);
-  grin.position.set(0, mouthY + 0.004, front - 0.009);
+  grin.position.set(0, mouthY + 0.011, front - 0.009); // the crescent's dark band sits low in the texture: lift it over the lips
   const eyes = [-1, 1].map((side) => {
     const e = overlay(EYE_TEXTURE(side), 0.026, 0.017, 0);
     e.position.set(side * eyeX, eyeY, front - 0.019);
@@ -259,7 +259,7 @@ export function buildFace(geometry: THREE.BufferGeometry, map: THREE.Texture | n
   grin.onBeforeRender = () => {
     const k = uniforms.uGrin.value;
     grin.visible = k > 0.02;
-    grin.scale.set(0.55 + 0.45 * k, 0.75 + 0.9 * uniforms.uJaw.value, 1);
+    grin.scale.set(0.55 + 0.45 * k, 0.8 + 0.35 * uniforms.uJaw.value, 1);
     (grin.material as THREE.MeshBasicMaterial).opacity = Math.min(1, k * 1.6);
   };
   for (const [i, e] of eyes.entries()) {
@@ -267,9 +267,9 @@ export function buildFace(geometry: THREE.BufferGeometry, map: THREE.Texture | n
     e.onBeforeRender = () => {
       const s = uniforms.uSpread.value;
       e.visible = s > 0.02;
-      e.position.x = side * eyeX * (1 + 0.3 * s);
+      e.position.x = side * eyeX * (1 + 0.38 * s);
       e.position.z = front - 0.019 - 0.006 * s; // wider set eyes sit further round the head
-      e.scale.setScalar(0.85 + 0.45 * s);
+      e.scale.setScalar(0.8 + 0.2 * s);
       (e.material as THREE.MeshBasicMaterial).opacity = Math.min(1, s * 1.5);
     };
   }

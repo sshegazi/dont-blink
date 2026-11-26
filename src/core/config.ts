@@ -64,6 +64,10 @@ export interface Settings {
      * yet), the teaser events step aside so the Director must choose a scare, the Watcher, or waiting.
      */
     scareDueMs: number;
+    /** Overtime starts here: light surges and the Watcher's return become possible, and scares come faster. */
+    overtimeMs: number;
+    /** In overtime, a jumpscare is due after this long without one. */
+    overtimeScareDueMs: number;
   };
   climax: {
     /** The climax (the approach) needs tracking to have been stable this long. */
@@ -94,7 +98,7 @@ export function factorySettings(): Settings {
     ] },
     director: { roundMs: 3000, firstDecisionMs: 2000, depthRounds: 3, epsilon: 0.2 },
     orchestrator: { settleMs: 2000, recoveryMs: 3000, stallMs: 1500 },
-    pacing: { scareDueMs: 11_000 },
+    pacing: { scareDueMs: 11_000, overtimeMs: 90_000, overtimeScareDueMs: 7_000 },
     climax: { stableTrackingMs: 10_000, repeatPenalty: 0.6 },
     admin: { pin: '1234', testingMode: false },
   };

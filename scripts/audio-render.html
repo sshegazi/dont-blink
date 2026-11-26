@@ -37,6 +37,14 @@ window.renderScenario = async (sc) => {
       setAmbient: (l) => audio.setAmbient(l), setTension: (k) => audio.setTension(k), silence: (ms) => audio.silence(ms),
       setMaster: (v) => audio.setMaster(v), unlock() {}, preload: () => Promise.resolve(), status: 'ready' },
   });
+  // the visual timeline, so a preview video can be rendered in sync with this audio (scripts/render-preview.py)
+  const visuals = [], scenes = [], seen = new Set();
+  agent.subscribe(() => {
+    const snap = agent.getSnapshot();
+    for (const v of snap.visuals) if (!seen.has(v.key)) { seen.add(v.key); visuals.push({ ...v, startMs: survival }); }
+    const last = scenes.at(-1);
+    if (!last || last.watcher !== snap.scene.watcher || last.dark !== snap.scene.dark) scenes.push({ atMs: survival, ...snap.scene });
+  });
   const steps = [...(sc.steps ?? [])].sort((a, b) => a.at - b.at);
   bus.emit('PHASE_CHANGED', { from: 'COUNTDOWN', to: 'ACTIVE' });
   const stepMs = (quantum / sr) * 1000;
@@ -51,7 +59,7 @@ window.renderScenario = async (sc) => {
   }
   const buf = await ctx.startRendering();
   const b64 = (a) => { const u = new Uint8Array(a.buffer); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
-  return { left: b64(buf.getChannelData(0)), right: b64(buf.getChannelData(1)), played, status: audio.status };
+  return { left: b64(buf.getChannelData(0)), right: b64(buf.getChannelData(1)), played, status: audio.status, visuals, scenes };
 };
 window.ready = true;
 </script>
