@@ -45,7 +45,7 @@ export function Registration() {
             <li>Wear headphones. The sound is part of the experiment.</li>
             <li>Your camera is read on this laptop only. Nothing is recorded or uploaded.</li>
           </ol>
-          <p className="warn">Contains sudden sounds and unsettling imagery.</p>
+          <p className="warn">Contains sudden loud sounds, flashing lights and unsettling imagery. Sensitive to flashing light? Tick "reduce effects" (top right) before you start.</p>
         </section>
       </div>
     </main>

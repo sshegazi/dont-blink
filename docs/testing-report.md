@@ -1,16 +1,16 @@
 # Testing report
 
-> **History.** The first version of this report was written at `c3de273` (377 tests in 22 files, 120 modules). The audio overhaul and then the blink-detector and exhibition-pacing changes landed after it. This version was re-run at `8493f72`, and every number in sections 1 and 2 is from that run. The sound mix is measured separately with offline renders; see [`audio-design.md`](audio-design.md).
+> **History.** The first version of this report was written at `c3de273` (377 tests in 22 files, 120 modules), then re-run at `8493f72` (394 tests). The jumpscare redesign, the new scares and cameras, the slow-camera blink rule and the author's playtests landed after it. This version was re-run on 26 November 2026, and every number in sections 1 and 2 is from that run. The sound mix is measured separately with offline renders; see [`audio-design.md`](audio-design.md).
 
-What was tested, how, with what result, and what was **not** tested. Numbers in the first two sections come from commands run on **22 November 2026** at commit `8493f72`, on Node v22.23.5 in a Linux container (not on the exhibition laptop). Section 5 lists, in one place, everything that has not been checked.
+What was tested, how, with what result, and what was **not** tested. Numbers in the first two sections come from commands run on **26 November 2026** on the commit that adds this update (after `c4f43eb`), on Node v22.23.5 in a Linux container (not on the exhibition laptop). Section 5 lists, in one place, everything that has not been checked.
 
 ## 1. Results of the commands
 
 | Command | Result |
 |---|---|
 | `npm run typecheck` (`tsc --noEmit`, strict) | exit 0, no errors |
-| `npm test` (`vitest run`) | exit 0: **23 test files passed (23), 394 tests passed (394)**, 0 failed, 0 skipped. Run three times, all 394 of 394: twice at `d85842f` (the first took 24.69 s) and once at `8493f72`, which changed horror visuals and stinger audio but added no tests |
-| `npm run build` (`tsc --noEmit && vite build`) | exit 0, 123 modules; warning that two chunks are over 500 kB (see [`architecture.md`](architecture.md#11-routes-and-the-build)) |
+| `npm test` (`vitest run`) | exit 0: **23 test files passed (23), 404 tests passed (404)**, 0 failed, 0 skipped. The two long Director simulations have a 30 s time limit: at the default 5 s one of them timed out on the author's slower laptop (not a failure of the code) |
+| `npm run build` (`tsc --noEmit && vite build`) | exit 0; warning that two chunks are over 500 kB (see [`architecture.md`](architecture.md#11-routes-and-the-build)) |
 
 Notes on the output:
 
@@ -20,14 +20,14 @@ Notes on the output:
 
 To reproduce: `npm install`, then `npm run typecheck`, `npm test`, `npm run build`.
 
-## 2. What the 394 tests cover
+## 2. What the 404 tests cover
 
 | Area | Files (tests) | What is checked |
 |---|---|---|
-| Vision | `blinkDetector` (20), `calibrator` (6), `simulatedParticipant` (22) | Blink rule: either eye (a wink counts, and can be switched off), one frame when the closure is unmistakable, the fast-jump and eyelid-gap signals, which eye and which rule caught it, each eye with its own threshold, frames and milliseconds together, same result at 15 fps, once per run, a noisy frame, a partial squint and a slow drift ignored, head turned, face dropout, tracking-loss timing; calibration gives each eye its own threshold and eyelid gap, restarts after a blink or a lost face, caps the threshold, and does not finish on too few samples; the simulated participant against the real detector at 4 to 63 frames per second. **Settle frames after a face appears are not covered** (see section 4) |
-| Knowledge | `kb` (11), `knowledgeAgent` (33) | Forward chaining to a fixpoint, negation as failure, truth maintenance, `why()` explanations; threat tiers, cooldown, no overlap, settling, the Watcher and climax rules, and the pacing rule (past CALM, with no jumpscare for 11 s the teasers step aside, and a jumpscare resets the clock) |
+| Vision | `blinkDetector` (21), `calibrator` (6), `simulatedParticipant` (22) | Blink rule: either eye (a wink counts, and can be switched off), one frame when the closure is unmistakable, the fast-jump and eyelid-gap signals, which eye and which rule caught it, each eye with its own threshold, frames and milliseconds together, same result at 15 fps, once per run, a noisy frame, a partial squint and a slow drift ignored, head turned, face dropout, tracking-loss timing; calibration gives each eye its own threshold and eyelid gap, restarts after a blink or a lost face, caps the threshold, and does not finish on too few samples; the simulated participant against the real detector at 4 to 63 frames per second; on a slow camera (under 20 fps, as seen in a playtest at 10-18 fps) one closed frame confirms, at 30 fps it does not. **Settle frames after a face appears are not covered** (see section 4) |
+| Knowledge | `kb` (11), `knowledgeAgent` (38) | Forward chaining to a fixpoint, negation as failure, truth maintenance, `why()` explanations; threat tiers, cooldown, no overlap, settling, the Watcher and climax rules, the pacing rule (past CALM, with no jumpscare for 11 s the teasers step aside, and a jumpscare resets the clock), overtime (its events only past 60 s, a scare due after 6 s, the Watcher keeps coming), scare rotation, and climax-first (only while the approach can happen, at most 20 s without a scare) |
 | Director and AI | `minimax` (9), `directorModel` (26), `directorAgent` (18), `strainBelief` (7) | Alpha-Beta equals plain Minimax on 600 random trees and on the real model at four threat levels; near-optimal sampling; the HMM belief; the Director proposes and never selects |
-| Horror | `horrorAgent` (37), `horrorFeed` (1) | Event scripts as data, cooldowns, scene state, the approach, the jumpscare order (whisper, silence, then the stinger on the same frame as the visual), recorded clips never asked to play longer than they are, reduced effects, flash limiter (sliding one-second window, global across events, limit 0); the feed shows NO SIGNAL without WebGL |
+| Horror | `horrorAgent` (41), `horrorFeed` (1) | Event scripts as data, every take of every event, cooldowns, scene state, the approach, the jumpscare order (silence, then the stinger and the rush together, the hit flash 380 ms later, then black and silence), the no-warning ambushes (no silence or whisper first), the radiant glow only with a flash, the camera tour (the Watcher closer afterwards), takes never repeated back to back, recorded clips never asked to play longer than they are, reduced effects, flash limiter (sliding one-second window, global across events, limit 0); the feed shows NO SIGNAL without WebGL |
 | Sound | `ambience` (9) | Random environmental sound between encounters: a varied stream, never the same clip twice in a row, placed in 3D, sparser when calm and denser at CRITICAL, thunder every 35 to 75 s, nothing during an encounter, stops at tracking loss and at the end of a run, the same sequence for the same seed; the tension that drives the heartbeat rises with the threat tier and the Watcher coming closer, jumps on a near-blink, and is 0 outside a run. What it sounds like is not tested by `npm test` |
 | Orchestrator | `orchestrator` (13), `orchestratorPhase7` (20) | Blink fast path, tracking loss never a blink, loss budget and void, the five coordination policies in order, watchdog, lifecycle and run report, milestones, registry |
 | Performance | `performanceAgent` (20) | Only four fields stored, a voided run never stored, leaderboard (best per participant, case-insensitive names), personal best, percentile, survival curve, results survive a reload, a failed save still shows a result. The switch to memory when IndexedDB is missing is **not** covered by a test |
@@ -69,14 +69,20 @@ These were done in earlier phases and are recorded in the phase documents. They 
 - Horror overhaul: every scare checked as a frozen frame in headless Chrome with software WebGL (SwiftShader) and in the live agent flow (`horror-design.md`).
 - **These scripts are not in the repository**, so they cannot be re-run from a clone. Their results are only as good as the notes written at the time.
 
-**Checks on the author's laptop**, recorded by Sarah in `PROJECT_CONTEXT.md`: a real-face test in Phase 3 ("camera works okay"), and 88 tests passing at Phase 4. These predate the 3D horror feed and the current blink-related changes.
+**Checks on the author's laptop**, recorded by Sarah in `PROJECT_CONTEXT.md`: a real-face test in Phase 3 ("camera works okay"), and 88 tests passing at Phase 4.
+
+**Playtests of the current build by the author** (22-26 November 2026, her laptop, real camera and face; screen recordings reviewed frame by frame here):
+- Blink detection: "the eye detection is so much better"; on 26 Nov ordinary blinks end the run. One recording showed the camera at 10-18 fps in a dark room, which led to the slow-camera rule and the 30 fps cap on the 3D feed.
+- Jumpscares: the first redesign (a posterized held frame, a 2 s flat stinger at ~9 dB over the bed, the same crawler five times in a run) was rejected after a recorded run; the current rush-hit-hold-cut, the takes, the faces and the sounds came out of those reviews.
+- A run lit with a lamp on the face showed a 77 s stretch without a scare: the climax-first rule held scares back while the camera kept the approach impossible. Fixed (at most 20 s), with tests.
+- Previews of every take with real sound are rendered from the real code by `scripts/render-preview.py`.
 
 ## 5. Not tested
 
-1. **The current build with a real camera and a real face.** The last real-face check was Phase 3. Since then the Director, the Horror Agent, the corridor feed, Admin Mode and demo mode were added. Run the dress rehearsal in [`exhibition-guide.md`](exhibition-guide.md) before the exhibition.
-2. **Blink-detection accuracy on real people.** The rule is unit-tested on synthetic eye scores. No labelled recordings exist, so the miss rate and the false-trigger rate on real faces, glasses, lighting and different cameras are unknown.
+1. **The exhibition laptop and room.** The current build was playtested by the author on her own laptop (section 4), in a dark room and lit with a lamp. The exhibition hall is bright; run the dress rehearsal in [`exhibition-guide.md`](exhibition-guide.md) there.
+2. **Blink-detection accuracy on real people.** The rule is unit-tested on synthetic eye scores and works for the author in real playtests. No labelled recordings of a group exist, so the miss rate and the false-trigger rate on real faces, glasses, lighting and different cameras are unknown.
 3. **The exhibition hardware:** the display (16:9 is recommended, not checked), the speakers and the loudness at the chair, a real second monitor for the operator window, and whether pop-ups are allowed in the browser used there.
-4. **Frame rate and smoothness of the 3D corridor on the exhibition laptop.** WebGL was only exercised through software rendering in a headless browser; real GPU performance is unmeasured. One jsdom test covers the no-WebGL fallback; the creatures and scenes themselves are not unit-tested.
+4. **Frame rate and smoothness on the exhibition laptop.** On the author's laptop the feed ran and the face tracker read 10-18 fps before the 30 fps cap on the 3D feed; the effect of the cap on her laptop has not been measured yet. One jsdom test covers the no-WebGL fallback; the creatures and scenes themselves are not unit-tested.
 5. **Flash and loudness safety on a real screen.** The three-per-second limit is enforced and tested in code. Luminance change on an actual display was not measured, and no photosensitivity review by a person was done.
 6. **People.** No study with participants was run. The Director's numbers (pressure model, targets, belief matrices) and the simulated participant's rates are design assumptions, not fitted to data, and demo runs are not evidence about real behaviour.
 7. **A hidden or covered browser tab during a run.** The camera loop runs on `requestAnimationFrame`, which browsers pause for hidden tabs. By design the watchdog treats the silence as tracking loss; this was not exercised in a real browser.
