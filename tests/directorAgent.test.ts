@@ -179,7 +179,7 @@ describe('Director + Knowledge + Coordinator + Horror together (real inference, 
       }
       void running;
     }
-  });
+  }, 30_000); // simulates minutes of play: slower laptops need more than the default 5 s
   it('the Horror Agent never has to reject a Director choice (KB rules and executor agree)', () => {
     for (const seed of [1, 2, 3, 4, 5]) {
       const w = world(seed);
@@ -211,7 +211,7 @@ describe('Director + Knowledge + Coordinator + Horror together (real inference, 
       const late = mean(perRound.filter((r) => r.at > 150_000).map((r) => r.p));
       expect(late, `seed ${seed}`).toBeGreaterThan(early);
     }
-  });
+  }, 30_000); // simulates minutes of play: slower laptops need more than the default 5 s
   it('a blink ends the run: the Director stops and nothing new starts', () => {
     const w = world(3);
     for (let t = 0; t < 30_000; t += 250) w.step();
