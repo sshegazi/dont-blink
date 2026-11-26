@@ -108,6 +108,14 @@ keeping everything above:
   20 s, the climax in every run at 32-50 s, 3 scares in the first minute, ~10 more in the next two, and all six scares
   in rotation (crawler 34, face 45, camera cut 33, ambush 31, the return 58).
 
+## Missed blinks on a busy laptop (playtest, 5:19 without a blink)
+
+A playtest run lasted 5 min 19 s with no blink confirmed. The webcam panel read 10-18 fps for the whole run (it was
+19 fps in an earlier test): the face tracker shares the main thread with the 3D feed. At 10-18 fps a ~100-150 ms
+blink is ONE camera frame, and the detector needed two. Fixes: when frames arrive more than 50 ms apart
+(`SLOW_FRAME_MS`), one closed frame confirms; the 3D feed is capped at ~30 fps and a 1280 px drawing buffer; the
+radiant overlay leaves the page while it is dark (an idle full-screen layer still costs the compositor).
+
 ## Exhibition pacing
 
 The game is for a booth: fast-ish, fun, unforgettable, without boring a visitor or overwhelming them at the start. Threat tiers now start at 6 s (UNEASY), 16 s (DANGER) and 35 s (CRITICAL); the Director decides every 3 s; and a Knowledge Base rule (SCARE-DUE) makes sure a jumpscare comes at least every 11 s once past CALM (teasers step aside; the Director still chooses between the scares, the Watcher and waiting). Measured over 16 simulated runs: footsteps behind you at 2 s, the Watcher at 8-17 s, the **first jumpscare at 17-26 s**, the **climax at 35-71 s in 16 of 16 runs** (most at 35-44 s), and **3 jumpscares in the first minute of every run**.

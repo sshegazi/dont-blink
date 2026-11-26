@@ -155,7 +155,16 @@ export class HorrorEngine {
   }
 
   start() {
-    const loop = () => { if (this.disposed) return; this.frame(); this.raf = requestAnimationFrame(loop); };
+    // At most ~30 fps: the feed is a security camera (it looks right at 30), and every frame not drawn here is time the
+    // face tracker gets on the same thread. A playtest showed tracking down to 11 fps, slow enough to miss blinks.
+    let last = 0;
+    const loop = (now: number) => {
+      if (this.disposed) return;
+      this.raf = requestAnimationFrame(loop);
+      if (now - last < 1000 / 31) return;
+      last = now;
+      this.frame();
+    };
     this.raf = requestAnimationFrame(loop);
   }
 
@@ -180,7 +189,10 @@ export class HorrorEngine {
 
   // ---------------------------------------------------------------------------
   private resize() {
-    const w = Math.max(2, this.canvas.clientWidth), h = Math.max(2, this.canvas.clientHeight);
+    // the drawing buffer is capped at 1280 px wide (the feed is low resolution anyway; CSS scales it up full screen)
+    const cw = Math.max(2, this.canvas.clientWidth), ch = Math.max(2, this.canvas.clientHeight);
+    const k = Math.min(1, 1280 / cw);
+    const w = Math.max(2, Math.round(cw * k)), h = Math.max(2, Math.round(ch * k));
     this.renderer.setSize(w, h, false);
     const tw = Math.min(560, w), th = Math.max(2, Math.round((tw * h) / w));
     this.target.setSize(tw, th);
@@ -529,6 +541,8 @@ export class HorrorEngine {
     // flash the Horror Agent's limiter let through (max 3 per second), so repeated surges pulse, never strobe.
     const rad = this.active('radiance');
     const glow = rad && rad.v.variant === 'full' && flashT < 320 ? (flashT < 40 ? flashT / 40 : Math.pow(1 - (flashT - 40) / 280, 1.6)) : 0;
+    // only on the page while it glows: an idle full-screen layer would still cost the compositor every frame
+    this.radiance.style.display = glow > 0 ? 'block' : 'none';
     this.radiance.style.opacity = glow.toFixed(3);
 
     // ---- HUD and full-screen takeover -------------------------------------------
