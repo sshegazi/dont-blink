@@ -108,8 +108,10 @@ export function buildDefaultRules(settings: Settings = DEFAULT_SETTINGS): Rule[]
     },
     {
       id: 'CLIMAX-FIRST', stratum: 0,
-      description: 'Once the threat is CRITICAL, the approach comes before any other jumpscare: the Watcher is brought in for it.',
-      conditions: [when('threatRank', '?r'), cmp('?r', '>=', 3), not('climaxSpent', true), when('family', '?e', 'scare')],
+      description: `Once the threat is CRITICAL, the approach comes before any other jumpscare, but only while it can actually happen (the Watcher halfway or closer, tracking steady for ${settings.climax.stableTrackingMs / 1000}s) and never for longer than ${settings.pacing.climaxWaitMs / 1000}s without a scare.`,
+      conditions: [when('threatRank', '?r'), cmp('?r', '>=', 3), not('climaxSpent', true),
+        when('watcher', '?w'), cmp('?w', '>=', 2), when('trackingStable', '?t'), cmp('?t', '>=', settings.climax.stableTrackingMs),
+        when('sinceScare', '?s'), cmp('?s', '<', settings.pacing.climaxWaitMs), when('family', '?e', 'scare')],
       effects: [pat('unavailable', '?e', 'climax_first')],
     },
     {
