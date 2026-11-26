@@ -153,6 +153,22 @@ strain, longer cooldowns, from DANGER) so they fill the gaps between them. Simul
 45 s play exactly like the original (footsteps, flicker, the Watcher appears, steps closer, crawler, distorted
 voice, the approach), the Watcher is in the corridor ~87% of the run, and every scare old and new appears.
 
+## More cameras: the rest of the facility
+
+From the references (the SHIFT security-camera cycling, the endless institutional corridors, "The Pink Hallway",
+the mundane made wrong), three more places, each with its own grey security camera (`locations.ts`):
+- **CAM 03, STAIRWELL B:** a concrete flight going down into the dark, pale worn step edges, a doorway into black on
+  the landing. Something stands at the bottom, looking up.
+- **CAM 04, INTAKE:** rows of joined plastic chairs, a desk. Someone stands in the corner facing the wall... and on
+  the next cut has turned around and come closer.
+- **CAM 05, WEST WING:** a long faded-pink carpeted hallway of identical doors. Something far down it; later, much
+  closer.
+
+`cam_tour` (three takes) cuts through two or three of them (~1.3 s each, static between) and back to CAM 01, where
+the Watcher has come one step closer while you looked away. `cam_ambush` gained a take on CAM 03: the face is
+already at that lens. The rooms add no per-frame lighting cost: one dim room light moves into whichever room is on
+screen, and the camera's own infrared lamp. Simulated: the tour about 3 times in 3 minutes.
+
 ## Exhibition pacing
 
 The game is for a booth: fast-ish, fun, unforgettable, without boring a visitor or overwhelming them at the start. Threat tiers now start at 6 s (UNEASY), 16 s (DANGER) and 35 s (CRITICAL); the Director decides every 3 s; and a Knowledge Base rule (SCARE-DUE) makes sure a jumpscare comes at least every 11 s once past CALM (teasers step aside; the Director still chooses between the scares, the Watcher and waiting). Measured over 16 simulated runs: footsteps behind you at 2 s, the Watcher at 8-17 s, the **first jumpscare at 17-26 s**, the **climax at 35-71 s in 16 of 16 runs** (most at 35-44 s), and **3 jumpscares in the first minute of every run**.

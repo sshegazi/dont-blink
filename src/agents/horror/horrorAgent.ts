@@ -20,6 +20,8 @@ export interface ActiveVisual {
   durationMs: number;
   /** Which take of the event is playing (0 for events with one version): the 3D feed stages each take differently. */
   take: number;
+  /** For the other cameras: where that room's figure is (VisualCue.pose). */
+  pose?: number;
 }
 
 export type HorrorOutcome = 'played' | 'cancelled' | 'rejected' | 'preview';
@@ -270,7 +272,7 @@ export class HorrorAgent {
         if (!reduced && this.limiter.tryFlash(this.clock.now())) { flash = true; this.flashes.shown++; }
         else { variant = 'soft'; this.flashes.softened++; }
       }
-      const v: ActiveVisual = { key: ++this.seq, effect: cue.effect, variant, flash, durationMs: cue.durationMs, take: this.take };
+      const v: ActiveVisual = { key: ++this.seq, effect: cue.effect, variant, flash, durationMs: cue.durationMs, take: this.take, ...(cue.pose !== undefined ? { pose: cue.pose } : {}) };
       this.visuals = [...this.visuals, v];
       this.cancels.push(this.scheduler.after(cue.durationMs, () => {
         this.visuals = this.visuals.filter((x) => x.key !== v.key);
