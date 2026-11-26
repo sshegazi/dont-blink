@@ -49,7 +49,8 @@ interface Eye {
  *  - its score jumped at least cfg.jump above its own recent open level, quickly (a fast blink the
  *    face model only reports as a partial spike);
  *  - its eyelid gap (aspect ratio) dropped below cfg.earClosed of its calibrated open size.
- * The blink is confirmed after cfg.minFrames closed frames (and cfg.minDurationMs), or on the
+ * The blink is confirmed after cfg.minFrames closed frames (ONE when the camera is slow, frames more than
+ * SLOW_FRAME_MS apart: a whole blink fits between two frames then) and cfg.minDurationMs, or on the
  * very first frame when the closure is unmistakable (deep: well past the threshold, or the lids
  * nearly together). A single slightly noisy frame is not enough.
  *
@@ -57,6 +58,9 @@ interface Eye {
  * drift (looking down, squinting): the open level follows slow changes, so only quick closures count.
  * Losing the face, even for one frame, resets a closure in progress.
  */
+/** Frames further apart than this (under 20 fps) are a slow camera: a single closed frame confirms a blink. */
+export const SLOW_FRAME_MS = 50;
+
 export class BlinkDetector {
   private eyes: { left: Eye; right: Eye };
   private tracked = false;
@@ -65,6 +69,8 @@ export class BlinkDetector {
   private closedFrames = 0;
   private closedStart = 0;
   private confirmed = false;
+  /** When the previous usable frame arrived (to know how slow the camera is running right now). */
+  private lastFrameT: number | null = null;
 
   constructor(private cfg: BlinkConfig) {
     const eye = (): Eye => ({ threshold: cfg.threshold, earOpen: null, baseline: null, prev: 0 });
@@ -84,7 +90,7 @@ export class BlinkDetector {
   /** Forget the run state (calibration is kept). Call when a run is armed so nothing carries over. */
   reset() {
     this.tracked = false; this.settle = 0; this.lostSince = null;
-    this.closedFrames = 0; this.closedStart = 0; this.confirmed = false;
+    this.closedFrames = 0; this.closedStart = 0; this.confirmed = false; this.lastFrameT = null;
     for (const e of [this.eyes.left, this.eyes.right]) e.prev = e.baseline ?? 0;
   }
 
@@ -119,6 +125,11 @@ export class BlinkDetector {
     }
 
     this.lostSince = null;
+    // How far apart the camera frames are right now. A blink keeps the eyes shut for ~100-150 ms: at 20+ fps that is
+    // two or more frames, but on a busy laptop (11 fps seen in a playtest) it is ONE frame. Then one closed frame counts.
+    const gap = this.lastFrameT === null ? 0 : f.t - this.lastFrameT;
+    this.lastFrameT = f.t;
+    const slowCamera = gap > SLOW_FRAME_MS;
     this.settle++;
     if (this.settle < this.cfg.settleFrames) { this.remember(f, false, false); return events; } // first frames after (re)appearing are unreliable
     if (!this.tracked) {
@@ -141,7 +152,7 @@ export class BlinkDetector {
     const durationMs = f.t - this.closedStart;
     events.push({ type: 'EYES_CLOSED_CANDIDATE', frames: this.closedFrames, durationMs });
     const deep = (L.closed && L.deep) || (R.closed && R.deep);
-    const held = this.closedFrames >= this.cfg.minFrames && durationMs >= this.cfg.minDurationMs;
+    const held = this.closedFrames >= (slowCamera ? 1 : this.cfg.minFrames) && durationMs >= this.cfg.minDurationMs;
     if (!this.confirmed && (deep || held)) {
       this.confirmed = true;
       const eye = L.closed && R.closed ? 'both' : L.closed ? 'left' : 'right';

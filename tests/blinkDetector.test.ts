@@ -29,6 +29,13 @@ describe('BlinkDetector: confirming a real blink', () => {
     const { events } = run([...rep<[number, number]>([OPEN, OPEN], 8), ...rep<[number, number]>([CLOSED, CLOSED], 4)], 15);
     expect(blinks(events)).toBe(1);
   });
+  it('a busy laptop (11 fps): a blink that shows on ONE frame still counts; at 30 fps one such frame is not enough', () => {
+    const half: [number, number] = [0.5, 0.5]; // clearly closing, but not a deep closure
+    const slow = run([...rep<[number, number]>([OPEN, OPEN], 8), half, [OPEN, OPEN], [OPEN, OPEN]], 11);
+    expect(blinks(slow.events)).toBe(1);
+    const fast = run([...settle, half, [OPEN, OPEN], [OPEN, OPEN]], 30);
+    expect(blinks(fast.events)).toBe(0);
+  });
   it('reports the blink only once per run, however long the eyes stay closed', () => {
     const { events } = run([...settle, ...rep<[number, number]>([CLOSED, CLOSED], 30)]);
     expect(blinks(events)).toBe(1);
