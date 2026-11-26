@@ -51,13 +51,21 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=ARGS)
         # ---- 1. audio + the visual timeline ----
-        ap = await b.new_page()
-        await ap.goto('http://localhost:5179/scripts/audio-render.html')
-        await ap.wait_for_function('window.ready === true', timeout=60000)
+        async def audio_page():
+            pg_ = await b.new_page()
+            await pg_.goto('http://localhost:5179/scripts/audio-render.html')
+            await pg_.wait_for_function('window.ready === true', timeout=60000)
+            return pg_
+        ap = await audio_page()
         clips = []
         for event, take in CLIPS:
             for seed in range(1, 80):
-                r = await ap.evaluate('(sc) => window.renderScenario(sc)', scenario(event, seed))
+                try:   # an offline render now and then never resolves: give up on it and use a fresh page
+                    r = await asyncio.wait_for(ap.evaluate('(sc) => window.renderScenario(sc)', scenario(event, seed)), 40)
+                except asyncio.TimeoutError:
+                    print(f'  {event} seed {seed}: render hung, retrying on a fresh page')
+                    await ap.close(); ap = await audio_page()
+                    continue
                 takes = {v['take'] for v in r['visuals']}
                 if take in takes or (not takes and take == 0):
                     break
