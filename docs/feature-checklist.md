@@ -1,6 +1,6 @@
 # Feature checklist
 
-What exists, how far it has been checked, and what does not exist. Status as of 22 November 2026 at commit `8493f72` (394 tests in 23 files passing, typecheck and build clean, all run that day; see [`testing-report.md`](testing-report.md)).
+What exists, how far it has been checked, and what does not exist. Status as of 26 November 2026 (404 tests in 23 files passing, typecheck and build clean, all run that day on the commit that adds this update; see [`testing-report.md`](testing-report.md)).
 
 **Status key**
 
@@ -30,10 +30,11 @@ A row can carry two marks, for example ✅ and 🟡: the logic is tested, and th
 
 | Feature | Status | Evidence and notes |
 |---|---|---|
-| Webcam through MediaPipe Face Landmarker (one face, eye blendshapes) | 🟡 | Real-face test passed in Phase 3 on the author's laptop; **not repeated on the current build** |
+| Webcam through MediaPipe Face Landmarker (one face, eye blendshapes) | ✅ 🟡 | Real-face playtests by the author on her laptop on the current build (22-26 Nov 2026, several recorded runs, dark room and lit with a lamp on the face); the exhibition laptop itself is the remaining check |
 | Per-visitor calibration of the open-eye level | ✅ 🟡 | `calibrator` ✅ (restart on blink or lost face, threshold cap, low frame rate) |
 | Position and lighting checks, with hints ("Move closer", "Too dark"...) | 🔶 | In the code and visible on the screen; no automated test for the hint logic |
-| Blink rule: either eye (winks count), per-eye calibration, deep one-frame closures, fast partial blinks, eyelid gap; once per run | ✅ | `blinkDetector`, `calibrator`; false alarms (one noisy frame, slow squint, drift, lost or turned face) tested; **not yet measured on real faces** |
+| Blink rule: either eye (winks count), per-eye calibration, deep one-frame closures, fast partial blinks, eyelid gap; once per run | ✅ | `blinkDetector`, `calibrator`; false alarms (one noisy frame, slow squint, drift, lost or turned face) tested. The author confirmed on 26 Nov 2026 that ordinary blinks end the run |
+| Slow camera: under 20 fps one closed frame confirms a blink (a whole blink fits between two frames) | ✅ | `blinkDetector`: "a busy laptop (11 fps)...". Found from a playtest recording where the camera ran at 10-18 fps |
 | Head-turn guard: eye scores are not trusted while the head is turned | ✅ | `blinkDetector`, `simulatedParticipant` (removing the guard by hand fails 3 tests) |
 | Settle frames after a face appears | 🔶 | In the code (`settleFrames`). The test that covered it was removed when the blink rule was rewritten; switching it off by hand fails no vision test (checked 22 Nov 2026) |
 | **First confirmed blink ends the run immediately; nothing can delay it** | ✅ | `orchestratorPhase7` (runs ended before `emit()` returns), `orchestrator`, `architecture` (only the Orchestrator ends a run) |
@@ -41,7 +42,7 @@ A row can carry two marks, for example ✅ and 🟡: the logic is tested, and th
 | Frozen-camera watchdog (1.5 s) | ✅ | `orchestratorPhase7` |
 | Friendly camera error messages (denied, missing, busy, other) | ✅ | `orchestrator`: "Camera failure handling" |
 | Face-model missing message | 🔶 | The message exists in the code; it was reproduced only by reasoning and a server check, not by a test |
-| Blink-detection accuracy on real people | ❌ | Not measured (see the limitations) |
+| Blink-detection accuracy on real people | 🔶 | Works for the author in real playtests; not measured on a group of people (see the limitations) |
 
 ## 3. The AI agents and course topics
 
@@ -67,16 +68,18 @@ A row can carry two marks, for example ✅ and 🟡: the logic is tested, and th
 
 | Feature | Status | Evidence and notes |
 |---|---|---|
-| 15 events held as data in a library, with cooldowns, minimum threat and settle times | ✅ | `eventFrames.ts`, `horrorLibrary.ts`; `horrorAgent` (37), `knowledgeAgent` |
-| Rules: cooldown, no overlap, settling, threat gate, the Watcher's presence and limit, climax needs the Watcher, climax once per run, climax needs steady tracking, and exhibition pacing (past CALM, a jumpscare is due at least every 11 s, so teasers step aside) | ✅ | `knowledgeAgent` |
+| 21 events held as data in a library, with cooldowns, minimum threat and settle times; the jumpscares have several takes (versions), never the same take twice in a row | ✅ | `eventFrames.ts`, `horrorLibrary.ts`; `horrorAgent` (41), `knowledgeAgent` (38) |
+| Rules: cooldown, no overlap, settling, threat gate, the Watcher's presence and limit, climax needs the Watcher, climax once per run, climax needs steady tracking, exhibition pacing (past CALM a jumpscare is due at least every 11 s; in overtime, past 60 s, every 6 s), scare rotation (neither of the last two scares next), climax first (only while it can happen, at most 20 s), overtime-only events | ✅ | `knowledgeAgent` |
 | Persistent scene: the Watcher's distance (0 to 4) and darkness | ✅ | `horrorAgent`, `knowledgeAgent` |
 | Near-blink creep: when the eyes start to close the Watcher steps closer | ✅ | `horrorAgent`: "a near-blink brings the Watcher one step closer" |
 | The final approach, once per run | ✅ | `horrorAgent`: "the approach runs in order..." |
 | Effects freeze while tracking is lost | ✅ | `horrorAgent`, `orchestrator` |
-| Live 3D night-vision corridor feed with three creatures (the Watcher, the crawler, the Face) | 🖥️ 🟡 | Every scare checked as a frozen frame with software WebGL; one jsdom test for the no-WebGL fallback ("NO SIGNAL"). **Awaiting the author's playtest**; GPU speed unmeasured |
-| Sound: layered (bed, random ambience, psychological, creature, heartbeat by tension, final-moments layer, silences, stingers), 3D HRTF placement, 26 CC0 recordings + synthesis | 🟡 | Logic tested (`ambience`, `horrorAgent`); the mix is measured from offline renders of the real engine (`scripts/render-audio.py`: 0 clipped samples, stingers +15..+23 dB over the bed out of digital silence); **not heard on the exhibition speakers yet** (see `docs/audio-design.md`) |
+| Live 3D night-vision corridor feed with three creatures (the Watcher, the crawler, the Face), each with its own face | 🖥️ ✅ | Every scare and take rendered and checked frame by frame with software WebGL (`scripts/render-preview.py` renders a video of every take with its real sound); one jsdom test for the no-WebGL fallback ("NO SIGNAL"). Playtested by the author on her laptop (recordings reviewed frame by frame) |
+| Jumpscares: a rush to the lens, one red frame on the hit, the mouth cutting open and widening, the hold, a hard cut; no-warning ambushes; camera-switch scares; the standoff; the light surges with a whole-screen radiant pulse | ✅ 🖥️ | Timing, silence and flash rules for every take: `horrorAgent`; the look: preview renders |
+| More cameras: CAM 03 stairwell, CAM 04 intake room, CAM 05 west-wing hallway, and the camera tour (the Watcher moves while you look away) | ✅ 🖥️ | `horrorAgent` (camera tour); rooms checked in renders |
+| Sound: layered (bed, random ambience, psychological, creature, heartbeat by tension, final-moments layer, silences, stingers), 3D HRTF placement, 26 CC0 recordings + synthesis; ten short stingers shaped like the picture (rush, hit on the frame, about 1 s of screaming, hard cut) | 🟡 ✅ | Logic tested (`ambience`, `horrorAgent`); the mix is measured from offline renders of the real engine (`scripts/render-audio.py`: 0 clipped samples, stingers +15..+23 dB over the bed out of digital silence); heard by the author on her laptop; **not yet on the exhibition speakers** (see `docs/audio-design.md`) |
 | Flash limiter: at most 3 luminance flashes per second, global across events | ✅ 🟡 | `horrorAgent`, `adminSettings`, `adminPlumbing` test the limiter and the scripts; **not measured on a display** |
-| "Reduce effects": softer versions with no flashes and no impact hits | ✅ | `horrorAgent` |
+| "Reduce effects": softer versions with no flashes, red frames, radiant pulses or impact hits; the registration screen tells visitors sensitive to flashing light to tick it | ✅ | `horrorAgent` ("reduced scripts never flash", every take) |
 | Volume ceiling and effect loudness | 🔶 | Volume is clamped to the ceiling (`gameStore` ✅). The *Effect loudness* multiplier is range-checked like every setting (`adminSettings`), but no test checks that it changes the sound level |
 | Head scan credited (CC BY 3.0) | ✅ | README Credits and `LICENSE.txt` next to the file |
 
@@ -120,16 +123,17 @@ A row can carry two marks, for example ✅ and 🟡: the logic is tested, and th
 |---|---|---|
 | TypeScript strict, no `any` outside the bus | ✅ | `npm run typecheck`, exit 0 on 22 Nov 2026 (the "no `any` outside the bus" convention is not checked by a tool) |
 | Injected clock and seedable randomness | ✅ | Used throughout; every time-based test runs on a fake clock |
-| Hard rules checked on the source text | ✅ | `architecture` (19 tests, still passing at `8493f72`; 17 mutation checks caught, run at `c3de273` and not repeated since) |
+| Hard rules checked on the source text | ✅ | `architecture` (19 tests, passing on 26 Nov 2026; 17 mutation checks caught, run at `c3de273` and not repeated since) |
 | Production build | ✅ | `npm run build`, exit 0; two chunks over 500 kB (warning only) |
-| Test suite | ✅ | 394 tests in 23 files, all passing (after the audio overhaul, blink detector and pacing changes) |
-| Headless-browser scripts kept in the repository | ❌ | They were run from a scratch folder and are not committed |
+| Test suite | ✅ | 404 tests in 23 files, all passing on 26 Nov 2026 |
+| Performance: the 3D feed is capped at 30 fps and a 1280 px buffer so the face tracker keeps its share of the main thread | 🖥️ 🟡 | Added after a playtest showed the tracker at 10-18 fps; the camera's own frame rate also drops in the dark |
+| Headless-browser scripts kept in the repository | 🔶 | `scripts/render-preview.py` (preview video of every scare) and `scripts/render-audio.py` are committed; the frozen-frame screenshot scripts were run from a scratch folder |
 
 ## 9. Not code, and not done yet
 
 | Item | Status |
 |---|---|
 | Dress rehearsal on the exhibition laptop (real camera, display, speakers, second monitor) | ❌ Not done. Checklist in [`exhibition-guide.md`](exhibition-guide.md) |
-| Playtest of the 3D horror overhaul by the author | ❌ Awaiting |
+| Playtest of the 3D horror overhaul by the author | ✅ Done (22-26 Nov 2026, several recorded runs; each fed back into the design) |
 | Project Bible, proposal and A1 poster | ❌ Not started |
 | Study with real participants | ❌ Not done; the Director's numbers are assumptions, not data |

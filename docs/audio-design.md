@@ -60,7 +60,7 @@ Every one-shot can be placed around the listener (who faces the screen; +z is be
 
 ## How it was tested
 
-- Unit tests (`tests/ambience.test.ts`, `tests/horrorAgent.test.ts`): variety and no repeats, thunder spacing, density by threat, creature sounds only while the Watcher is present and placed down the corridor, silence during encounters, stop on tracking loss and end of run, same sequence for the same seed, tension rising and jumping, every jumpscare = whisper, silence that ends exactly on the stinger, the colour-break frame and a flash on the same millisecond, silence afterwards.
+- Unit tests (`tests/ambience.test.ts`, `tests/horrorAgent.test.ts`): variety and no repeats, thunder spacing, density by threat, creature sounds only while the Watcher is present and placed down the corridor, silence during encounters, stop on tracking loss and end of run, same sequence for the same seed, tension rising and jumping, every jumpscare (every take) = silence that ends exactly on the stinger and the rush, the hit flash 380 ms later, black and silence afterwards; the no-warning ambushes have no silence before them (see "Stingers, second version" below).
 - Offline renders: `scripts/render-audio.py` runs the real `WebAudioEngine` and the real `HorrorAgent` in headless Chrome (OfflineAudioContext, HRTF), writes WAV/MP3 and measures loudness, peaks and contrast.
 - Live game in Chrome: all clips decode (30 of 30), the ambience layer fires, all three scares break out to full screen and return, 6 flashes with none over the limit, no page errors.
 - Not checked: real speakers or headphones in the exhibition room, and how it feels to a person. That needs a playtest; master volume is in the top bar and Admin Mode.

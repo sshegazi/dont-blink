@@ -5,7 +5,7 @@ The player stares at a night-vision security feed of a corridor deep in a facili
 
 Everything runs locally on one laptop: no cloud backend, no external AI API, and no webcam frames are ever stored.
 
-> **Status:** Phase 11 (the final technical documents) is delivered, followed by the audio overhaul and the either-eye blink rule with exhibition pacing: 394 tests in 23 files passing, typecheck and build clean on 22 November 2026. Real-camera, exhibition-display and speaker checks are still to be done on the exhibition laptop (see the [exhibition guide](docs/exhibition-guide.md)). See [Roadmap](#roadmap).
+> **Status:** Phase 11 (the final technical documents) is delivered, followed by the audio overhaul, the either-eye blink rule with exhibition pacing, and a playtest round on the author's laptop (jumpscares redone, new scares, faces and cameras, slow-camera blink fix): 404 tests in 23 files passing, typecheck and build clean on 26 November 2026. The dress rehearsal on the exhibition laptop in the bright exhibition room is still to be done (see the [exhibition guide](docs/exhibition-guide.md)). See [Roadmap](#roadmap).
 
 ## AI course topics implemented
 
@@ -100,8 +100,9 @@ scripts/         MediaPipe setup
 | 8.5 | Glass encounter (photoreal room) | ↩️ Tried and replaced; engine improvements kept |
 | 8.6 | The gate: scarier monsters, louder screams, darkness, flashes, the crawl (original look) | ↩️ Replaced by the horror overhaul |
 | 9 | Admin Mode (PIN, results search/export/import/delete, settings, testing mode, operator cancel) and the second-screen console | ✅ Done (see `docs/admin-mode.md`) |
-| — | Horror overhaul: live 3D night-vision camera feed, the Watcher, the crawler, the face, near-blink creep (see `docs/horror-design.md`) | 🟡 Delivered, awaiting playtest |
-| — | Audio overhaul: layered ambience, 3D sound, heartbeat, silences, CC0 recordings, held colour-break jumpscares (see `docs/audio-design.md`) | 🟡 Delivered, awaiting playtest |
+| — | Horror overhaul: live 3D night-vision camera feed, the Watcher, the crawler, the face, near-blink creep (see `docs/horror-design.md`) | ✅ Done, playtested by the author |
+| — | Audio overhaul: layered ambience, 3D sound, heartbeat, silences, CC0 recordings (see `docs/audio-design.md`) | ✅ Done, playtested by the author |
+| — | Playtest round: jumpscares redone (rush, red hit frame, the mouth cutting open, about 1 s of screaming, hard cut), several takes per scare, no-warning ambushes, camera-switch scares, the standoff, light surges with a radiant pulse, overtime, three distinct faces, more cameras (stairwell, intake room, west-wing hallway) and the camera tour; slow-camera blink fix (see `docs/horror-design.md`) | ✅ Done (404 tests) |
 | 10 | Demo mode: a simulated participant plays a whole run without a webcam (see `docs/demo-mode.md`) | ✅ Done |
 | 11 | Final technical docs: architecture diagrams, testing report, known limitations, feature checklist, exhibition and troubleshooting guides, and an architecture test that checks the hard rules on the source text | ✅ Done |
 
@@ -109,7 +110,7 @@ scripts/         MediaPipe setup
 
 - Only name, survival time, timestamp and session id are stored (locally, in IndexedDB). Voided runs are not stored.
 - No video, images or recordings are saved.
-- Flash limiter: at most 3 luminance flashes per second, plus an option to reduce intense effects.
+- Flash limiter: at most 3 luminance flashes per second (the red hit frames and the radiant pulse only ever ride on a limited flash), plus "reduce effects", which removes every flash; the registration screen tells visitors who are sensitive to flashing light to tick it.
 
 ## Course project
 
@@ -117,8 +118,8 @@ Course project for CS3501 Introduction to Artificial Intelligence, Prince Sattam
 
 ## Credits
 
-- **Head scan:** "Infinite, 3D Head Scan" by Lee Perry-Smith, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Based on a work at www.triplegangers.com. Files from the three.js examples (`examples/models/gltf/LeePerrySmith`). Changed in this project: deformed and re-lit at runtime by a shader (black eyes, a jaw that opens too far). Full notice: `public/assets/dont-blink/models/head/LICENSE.txt`.
+- **Head scan:** "Infinite, 3D Head Scan" by Lee Perry-Smith, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Based on a work at www.triplegangers.com. Files from the three.js examples (`examples/models/gltf/LeePerrySmith`). Changed in this project: deformed and re-lit at runtime by a shader into three different faces (black eyes, a stretched eyeless crawler face, big staring eyes, a jaw that opens too far, a painted grin). Full notice: `public/assets/dont-blink/models/head/LICENSE.txt`.
 - **Sound effects:** 26 recordings from [Freesound](https://freesound.org), all CC0 (public domain), listed with authors in `scripts/sfx-sources/CREDITS.md`; processed and layered into the game's clips by `scripts/build-sfx.py`. See `docs/audio-design.md`.
 - **three.js** (MIT) for rendering.
-- Everything else visual (corridor, textures, the Watcher's body, the crawler, the camera look) is generated in code for this project.
+- Everything else visual (corridor, stairwell, intake room and hallway, textures, the Watcher's body, the crawler, the grin and eye paint, the camera look) is generated in code for this project.
 
