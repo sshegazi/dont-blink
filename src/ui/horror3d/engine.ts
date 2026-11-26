@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { SceneState, ActiveVisual } from '../../agents/horror/horrorAgent';
-import type { VisualEffect } from '../../agents/horror/horrorLibrary';
+import { RUSH_MS, CRAWL_HIT, FACE_HIT, type VisualEffect } from '../../agents/horror/horrorLibrary';
 import { wallTexture, floorTexture, ceilingTexture } from './textures';
 import { buildWatcher, buildCrawler, poseCrawler, buildFace, type Watcher, type Crawler, type Face } from './creatures';
 import { POST_VERTEX, POST_FRAGMENT } from './post';
@@ -56,6 +56,9 @@ export class HorrorEngine {
   /** Development only: a frozen clock and a locked state, so exact moments can be rendered and checked. */
   private frozen: number | null = null;
   private locked = false;
+  /** Where the creature's head was when the hit began, and where it is each frame before (the rush starts there). */
+  private hitFrom: THREE.Vector3 | null = null;
+  private lastHead = new THREE.Vector3();
   private watcherFace: Face | null = null;
   private crawlerFace: Face | null = null;
   private now = () => this.frozen ?? performance.now();
@@ -69,7 +72,7 @@ export class HorrorEngine {
       vertexShader: POST_VERTEX, fragmentShader: POST_FRAGMENT, depthTest: false, depthWrite: false,
       uniforms: {
         tDiffuse: { value: this.target.texture }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2(480, 270) },
-        uGain: { value: 1.4 }, uNoise: { value: 0.08 }, uGlitch: { value: 0 }, uBlack: { value: 0 }, uMono: { value: 0 }, uScare: { value: 0 }, uScareT: { value: 0 },
+        uGain: { value: 1.4 }, uNoise: { value: 0.08 }, uGlitch: { value: 0 }, uBlack: { value: 0 }, uMono: { value: 0 }, uScare: { value: 0 }, uScareT: { value: 0 }, uRed: { value: 0 },
       },
     });
     this.postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.post));
@@ -129,7 +132,8 @@ export class HorrorEngine {
     this.locked = true;
     this.frozen = performance.now();
     this.starts.clear();
-    for (const v of state.visuals) this.starts.set(v.key, this.frozen - ageMs);
+    // a visual may carry its own age (ageMs), for scripted previews of a whole event
+    for (const v of state.visuals) this.starts.set(v.key, this.frozen - ((v as { ageMs?: number }).ageMs ?? ageMs));
     this.state = state;
     this.frame();
   }
@@ -257,11 +261,22 @@ export class HorrorEngine {
     const glitch = this.active('glitch');
     const jolt = this.active('jolt');
     const scare = this.active('scare');
+    const surge = this.active('surge');
+
+    // ---- the hit (every jumpscare): RUSH_MS of the creature coming at the lens, then it holds there -------------
+    // The camera drops frames as it comes (20 fps steps), the approach accelerates, and the take decides where from.
+    const hitting = !paused && scare && scare.v.variant === 'full' ? scare : null;
+    const hitT = hitting ? hitting.t : -1;
+    const rushE = !hitting ? 0 : hitT >= RUSH_MS ? 1 : Math.pow((Math.floor(hitT / 50) * 50) / RUSH_MS, 2.2); // at the lens exactly on the hit
+    const atLens = !!hitting && hitT >= RUSH_MS;
+    if (!hitting) this.hitFrom = null;
 
     // ---- light ---------------------------------------------------------------
     let light = paused ? 0.9 : 1 - scene.dark * 0.85;
     if (lowlight) light = 0;
     if (flashT < 220) light = Math.max(light, 2.6 * (1 - flashT / 220));
+    // a surge: the tubes blaze harsh and white for a moment (it rides on a limited flash, never without one)
+    if (surge && surge.v.variant === 'full' && flashT < 450) light = Math.max(light, 3.6 * (1 - Math.max(0, flashT - 150) / 300));
     this.fixtures.forEach((f, i) => {
       // the far tube is dying: a slow, smooth sag (never a sudden jump)
       const dying = i === 3 ? 0.7 + 0.3 * Math.sin(time * 1.7) : 1;
@@ -276,8 +291,9 @@ export class HorrorEngine {
     this.cam1.position.set(0.85, 2.3, 1.2);
     this.cam1.lookAt(-0.15, 1.3, -20);
     this.cam1.rotation.z += Math.sin(time * 0.7) * 0.002; // the mount hums
-    if (jolt && jolt.v.variant === 'full') {
-      const k = Math.max(0, 1 - jolt.t / jolt.v.durationMs) * 0.05;
+    if ((jolt && jolt.v.variant === 'full') || atLens) {
+      // knocked on the hit, and it keeps shaking while the thing is at the lens
+      const k = (jolt && jolt.v.variant === 'full' ? Math.max(0, 1 - jolt.t / jolt.v.durationMs) * 0.09 : 0) + (atLens ? 0.012 : 0);
       this.cam1.position.x += (Math.random() - 0.5) * k; this.cam1.position.y += (Math.random() - 0.5) * k;
       this.cam1.rotation.z += (Math.random() - 0.5) * k;
     }
@@ -303,14 +319,14 @@ export class HorrorEngine {
       }
       if (approach && approach.v.variant === 'full') {
         // it is in the lens
-        const p = Math.min(1, approach.t / 220);
-        const target = this.cam1.position.clone().add(forward.clone().multiplyScalar(0.62));
+        const p = hitting ? rushE : 1;
+        const target = this.cam1.position.clone().add(forward.clone().multiplyScalar(0.5));
         const from = new THREE.Vector3(at.x, 0, at.z);
         w.root.position.lerpVectors(from, new THREE.Vector3(target.x, this.cam1.position.y - 2.2 * 1.02, target.z), p * p);
-        w.head.rotation.set(0.05, 0, -0.25 + Math.sin(time * 40) * 0.05);
+        w.head.rotation.set(0.05, 0, -0.25 + (atLens ? Math.sin(time * 40) * 0.06 : 0));
         if (this.watcherFace) {
           // in the lens: the grin splits open, the eyes too wide
-          const u = this.watcherFace.uniforms, k = Math.min(1, approach.t / 300);
+          const u = this.watcherFace.uniforms, k = atLens ? Math.min(1, (hitT - RUSH_MS) / 160) : 0.2;
           u.uGrin.value = 1; u.uJaw.value = 0.55 * k; u.uSpread.value = 1;
         }
         w.head.rotateZ(-0.35); // the head tilts as it comes in
@@ -351,49 +367,52 @@ export class HorrorEngine {
     }
 
     // ---- the crawler -----------------------------------------------------------
+    // Before the hit it comes down the corridor (take 0 upside down on the ceiling, 1 low on the floor, 2 sideways on
+    // the left wall). On the hit it rushes the lens from wherever it is and holds there, mouth open, face filling the
+    // screen (take 0 upside down, 1 upright, 2 on its side).
     const c = this.crawler;
     c.root.visible = false;
     if (crawl) {
       c.root.visible = true;
       const s = crawl.t / 1000;
-      const drop = crawl.v.variant === 'full' && crawl.t >= 1450;
-      if (!drop) {
-        // upside down along the far ceiling, then it lets go, lands, and rushes the camera on the floor
-        const p = Math.min(1, crawl.t / 1450);
-        const endZ = crawl.v.variant === 'full' ? -1.4 : -6;
-        if (p < 0.45) {
-          c.root.position.set(0.1, CORRIDOR.height, -24 + 9 * (p / 0.45));
-          c.root.rotation.set(0, Math.PI, Math.PI); // head first toward the camera
-        } else if (p < 0.55) {
-          const f = (p - 0.45) / 0.1; // falling, twisting over
-          c.root.position.set(0.1, CORRIDOR.height * (1 - f * f), -15);
-          c.root.rotation.set(0, Math.PI, Math.PI * (1 - f));
-        } else {
-          const f = (p - 0.55) / 0.45;
-          c.root.position.set(0.1 - f * 0.2, 0, -15 + (endZ + 15) * f * f);
-          c.root.rotation.set(0, Math.PI, 0); // the head is built along -Z: turn it to face the camera
-        }
+      const ct = crawl.v.take;
+      if (!(hitting && crawl.t >= CRAWL_HIT) || crawl.v.variant !== 'full') {
+        const p = Math.min(1, crawl.t / CRAWL_HIT);
+        const z = -23 + 14 * p;
+        if (ct === 1) { c.root.position.set(-0.1, 0, z); c.root.rotation.set(0, Math.PI, 0); }
+        else if (ct === 2) { c.root.position.set(-CORRIDOR.width / 2 + 0.05, 1.5, z); c.root.rotation.set(0, Math.PI, -Math.PI / 2); }
+        else { c.root.position.set(0.1, CORRIDOR.height, z); c.root.rotation.set(0, Math.PI, Math.PI); }
         poseCrawler(c, s, 0.4 + 0.6 * p);
-        if (this.crawlerFace) { this.crawlerFace.root.rotation.set(0, Math.PI, Math.PI); this.crawlerFace.uniforms.uJaw.value = 0.3 + 0.4 * p; this.crawlerFace.uniforms.uGrin.value = 0.5; this.crawlerFace.uniforms.uSpread.value = 0.6; }
+        if (this.crawlerFace) {
+          this.crawlerFace.root.rotation.set(0, Math.PI, Math.PI);
+          const u = this.crawlerFace.uniforms; u.uJaw.value = 0.2 + 0.3 * p; u.uGrin.value = 0.5; u.uSpread.value = 0.6;
+        }
+        c.root.updateMatrixWorld(true);
+        c.head.getWorldPosition(this.lastHead);
       } else {
-        // it drops into the lens, mouth open
-        // orient it facing the lens, rearing up, then move it so its HEAD sits right in front of the lens
+        // the rush: from where its head was to right in front of the lens, rearing, jaw dropping open
+        if (!this.hitFrom) this.hitFrom = this.lastHead.clone();
         c.root.position.copy(this.cam1.position);
         c.root.rotation.set(0, 0, 0);
         c.root.lookAt(this.cam1.position.clone().add(forward));
         c.root.rotateX(-0.25);
         poseCrawler(c, s, 1, 1);
-        c.jaw.rotation.x = 1.1;
-        if (this.crawlerFace) { this.crawlerFace.uniforms.uJaw.value = 1; this.crawlerFace.uniforms.uGrin.value = 0.8; this.crawlerFace.uniforms.uSpread.value = 1; }
+        c.jaw.rotation.x = 0.4 + 0.7 * rushE;
+        if (this.crawlerFace) {
+          const u = this.crawlerFace.uniforms;
+          u.uJaw.value = atLens ? 1 : 0.4 + 0.5 * rushE; u.uGrin.value = 0.6 + 0.4 * rushE; u.uSpread.value = 1;
+        }
         c.root.updateMatrixWorld(true);
         const headAt = new THREE.Vector3(); c.head.getWorldPosition(headAt);
-        const want = this.cam1.position.clone().add(forward.clone().multiplyScalar(0.95));
+        const lens = this.cam1.position.clone().add(forward.clone().multiplyScalar(0.42));
+        const want = this.hitFrom.clone().lerp(lens, rushE);
         c.root.position.add(want.sub(headAt));
         if (this.crawlerFace) {
-          // aim the upside-down face straight into the lens
+          // aim the face straight into the lens: upside down from the ceiling, upright from the floor, on its side from the wall
           c.root.updateMatrixWorld(true);
           this.crawlerFace.root.lookAt(this.cam1.position);
-          this.crawlerFace.root.rotateZ(Math.PI + Math.sin(time * 30) * 0.05);
+          const roll = ct === 1 ? 0 : ct === 2 ? Math.PI / 2 : Math.PI;
+          this.crawlerFace.root.rotateZ(roll + (atLens ? Math.sin(time * 30) * 0.07 : 0));
         }
         this.ir.intensity = 1.8;
       }
@@ -413,19 +432,29 @@ export class HorrorEngine {
     if (face) this.fallbackFace.visible = false;
     faceObj.visible = !!lowlight;
     if (lowlight) {
+      // take 0: it is right there in the dark, smiling, and lunges the last stretch.
+      // take 1: the image creeps up on an EMPTY corridor; on the hit it comes in from the right, out of nowhere.
       const full = lowlight.v.variant === 'full';
-      const scream = lowlight.t >= 3900;
-      const dist = scream && full ? Math.max(0.32, 0.95 - (lowlight.t - 3900) / 180) : full ? 0.95 : 1.4;
-      const p = this.cam1.position.clone().add(forward.clone().multiplyScalar(dist));
+      const rushing = full && !!hitting && lowlight.t >= FACE_HIT;
+      const lt = lowlight.v.take;
+      const restDist = full ? 0.95 : 1.4;
+      let p: THREE.Vector3;
+      if (rushing) {
+        const from = lt === 1
+          ? this.cam1.position.clone().add(forward.clone().multiplyScalar(1.6)).add(new THREE.Vector3(1.0, -0.15, 0))
+          : this.cam1.position.clone().add(forward.clone().multiplyScalar(restDist));
+        p = from.lerp(this.cam1.position.clone().add(forward.clone().multiplyScalar(0.3)), rushE);
+      } else p = this.cam1.position.clone().add(forward.clone().multiplyScalar(restDist));
+      faceObj.visible = !(lt === 1 && full && !rushing);
       faceObj.position.set(p.x, p.y - 0.03, p.z);
       faceObj.lookAt(this.cam1.position);
-      faceObj.rotateZ(scream ? 0.38 + Math.sin(time * 45) * 0.04 : 0.18 + Math.sin(time * 0.6) * 0.03); // the head tilts as it lunges
+      faceObj.rotateZ(rushing ? 0.38 + (atLens ? Math.sin(time * 45) * 0.05 : 0) : 0.18 + Math.sin(time * 0.6) * 0.03); // the head tilts as it lunges
       if (face) {
         // it is smiling at you in the dark, wider as the image creeps up; then the grin splits open
-        const u = face.uniforms, reveal = Math.min(1, lowlight.t / 3600);
-        u.uGrin.value = scream ? 1 : 0.35 + 0.65 * reveal;
-        u.uSpread.value = scream ? 1 : 0.5 * reveal;
-        u.uJaw.value = scream ? Math.min(full ? 0.75 : 0.3, (lowlight.t - 3900) / 260) : 0.06 + Math.sin(time * 0.9) * 0.02;
+        const u = face.uniforms, reveal = Math.min(1, lowlight.t / FACE_HIT);
+        u.uGrin.value = rushing ? 1 : 0.35 + 0.65 * reveal;
+        u.uSpread.value = rushing ? 1 : 0.5 * reveal;
+        u.uJaw.value = rushing ? (atLens ? 0.75 : 0.3 * rushE) : 0.06 + Math.sin(time * 0.9) * 0.02;
       }
       this.ir.intensity = 1.2;
     }
@@ -434,12 +463,13 @@ export class HorrorEngine {
     const u = this.post.uniforms;
     u.uTime!.value = time;
     let gain = 1.45, noise = 0.075;
-    if (lowlight && lowlight.t < 3900) {
+    if (lowlight && lowlight.t < FACE_HIT) {
       // the camera gains up in the dark: grain grows, and slowly there is something there
-      const r = Math.min(1, Math.max(0, (lowlight.t - 300) / 3500));
+      const r = Math.min(1, Math.max(0, (lowlight.t - 300) / (FACE_HIT - 400)));
       gain = 0.05 + 1.25 * Math.pow(r, 1.6);
       noise = 0.1 + 0.25 * r;
     } else if (lowlight) { gain = 1.5; noise = 0.18; }
+    if (hitting) { gain = Math.max(gain, 1.6); noise = 0.17; }
     if (cam2) noise += 0.05;
     u.uGain!.value = gain;
     u.uNoise!.value = noise;
@@ -447,18 +477,16 @@ export class HorrorEngine {
     const tear = glitch ? 1 : blackout && blackout.t < 90 ? 0.8 : cam2 && (cam2.t < 250 || cam2.t > cam2.v.durationMs - 300) ? 1 : (!this.locked && Math.sin(time * 0.37) > 0.995 ? 0.25 : 0);
     u.uGlitch!.value = tear;
     u.uBlack!.value = blackout && blackout.t > 60 ? 1 : 0;
-    const scaring = !paused && scare && scare.v.variant === 'full';
-    u.uScare!.value = scaring ? Math.min(1, scare.t / 40) : 0;
-    u.uScareT!.value = scaring ? scare.t / 1000 : 0;
+    u.uScare!.value = hitting ? 1 : 0;
+    u.uScareT!.value = hitting ? hitT / 1000 : 0;
+    // one red frame (two at most) on the hit: it rides on the flash the Horror Agent's limiter let through
+    u.uRed!.value = hitting && atLens && flashT < 75 ? 1 : 0;
 
     // ---- HUD and full-screen takeover -------------------------------------------
-    const takeover = !paused && (
-      (crawl?.v.variant === 'full' && crawl.t >= 1450) ||
-      (lowlight?.v.variant === 'full' && lowlight.t >= 3900) ||
-      (approach?.v.variant === 'full'));
+    const takeover = !!hitting;
     this.screen.classList.toggle('feed-takeover', !!takeover);
     this.hud.dataset.cam = cam2 ? '02' : '01';
-    this.hud.dataset.lowlight = lowlight && lowlight.t < 3900 ? '1' : '0';
+    this.hud.dataset.lowlight = lowlight && lowlight.t < FACE_HIT ? '1' : '0';
 
     this.renderer.setRenderTarget(this.target);
     this.renderer.render(this.scene, cam);

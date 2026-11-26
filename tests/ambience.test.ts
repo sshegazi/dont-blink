@@ -104,8 +104,8 @@ describe('Ambience layer: random environmental sound between encounters', () => 
     h.advance(20_000);
     const before = h.audio.played.length;
     h.bus.emit('HORROR_EVENT_SELECTED', { eventId: 'face_reveal', reason: 'test' });
-    const eventSounds = new Set(['breath_wet', 'inhale', 'whisper', 'sting_face']);
-    h.advance(6500);
+    const eventSounds = new Set(['breath_wet', 'inhale', 'whisper', 'sting_face', 'sting_face_b']);
+    h.advance(5300);
     const during = h.audio.played.slice(before).filter((p) => !eventSounds.has(p.sound));
     expect(during).toEqual([]);
   });

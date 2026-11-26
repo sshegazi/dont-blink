@@ -21,6 +21,7 @@ export type EventCategory = 'audio' | 'visual' | 'hybrid' | 'silence';
  *  - feed:    the camera itself: cuts to another camera, lights fail and flash.
  *  - scare:   a jumpscare (the crawler rush, the face in the dark).
  *  - climax:  the approach. Once per run.
+ * Overtime (survival past pacing.overtimeMs) adds the light surges and the Watcher's return.
  */
 export type EventFamily = 'ambient' | 'watcher' | 'feed' | 'scare' | 'climax';
 
@@ -55,9 +56,12 @@ export const EVENT_FRAMES: readonly EventFrame[] = [
   { id: 'unfold',          name: 'Something unfolds',              category: 'hybrid',  family: 'watcher', intensity: 2, baseStrain: 0.14, durationMs: 5000, cooldownMs: 30_000, minThreat: 1, settleMs: 2000 },
   { id: 'cam_cut',         name: 'Camera 2',                       category: 'hybrid',  family: 'feed',    intensity: 2, baseStrain: 0.13, durationMs: 3500, cooldownMs: 26_000, minThreat: 1, settleMs: 2000 },
   { id: 'flicker',         name: 'The lights fail',                category: 'visual',  family: 'feed',    intensity: 2, baseStrain: 0.15, durationMs: 3000, cooldownMs: 30_000, minThreat: 1, settleMs: 2500 },
-  { id: 'crawler_rush',    name: 'The crawler',                    category: 'hybrid',  family: 'scare',   intensity: 3, baseStrain: 0.2, durationMs: 4200, cooldownMs: 20_000, minThreat: 2, settleMs: 1500 },
-  { id: 'face_reveal',     name: 'Low light',                      category: 'hybrid',  family: 'scare',   intensity: 3, baseStrain: 0.2, durationMs: 6600, cooldownMs: 20_000, minThreat: 1, settleMs: 800 },
-  { id: 'the_approach',    name: 'The approach (climax)',          category: 'hybrid',  family: 'climax',  intensity: 3, baseStrain: 0.27, durationMs: 6200, cooldownMs: ONCE_PER_RUN, minThreat: 2, settleMs: 1700 },
+  { id: 'crawler_rush',    name: 'The crawler',                    category: 'hybrid',  family: 'scare',   intensity: 3, baseStrain: 0.2, durationMs: 3400, cooldownMs: 20_000, minThreat: 2, settleMs: 1500 },
+  { id: 'face_reveal',     name: 'Low light',                      category: 'hybrid',  family: 'scare',   intensity: 3, baseStrain: 0.2, durationMs: 5400, cooldownMs: 20_000, minThreat: 1, settleMs: 800 },
+  { id: 'the_approach',    name: 'The approach (climax)',          category: 'hybrid',  family: 'climax',  intensity: 3, baseStrain: 0.27, durationMs: 4600, cooldownMs: ONCE_PER_RUN, minThreat: 2, settleMs: 1700 },
+  // Overtime only (rule OVERTIME-ONLY): for the visitor who will not blink.
+  { id: 'surge',           name: 'The lights surge',               category: 'visual',  family: 'feed',    intensity: 2, baseStrain: 0.16, durationMs: 2600, cooldownMs: 12_000, minThreat: 3, settleMs: 800 },
+  { id: 'the_return',      name: 'It came back',                   category: 'hybrid',  family: 'scare',   intensity: 3, baseStrain: 0.26, durationMs: 3800, cooldownMs: 24_000, minThreat: 3, settleMs: 1200 },
 ];
 
 export const frameOf = (id: string): EventFrame | undefined => EVENT_FRAMES.find((f) => f.id === id);

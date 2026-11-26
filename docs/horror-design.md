@@ -68,6 +68,27 @@ copies; every face is our own CC-licensed head scan, distorted in the shader plu
   third apart near 1 kHz that beat, instant attack, ~1.3 s hold, ~2.5 s decay, pitch sagging as it dies (`shriek()` in
   `scripts/build-sfx.py`). Measured: tonal peaks at 1021 / 978 / 1147 Hz in the three stingers.
 
+## Jumpscare redesign (after the first playtests)
+
+Two recorded playtests showed the old hit failing: a red and cream posterized still held for ~2 s (the faces flattened
+into blobs, "a bald man in sunglasses"), a stinger only ~9 dB over the bed with no attack, and the same crawler five
+times in one run. What changed:
+
+- **Motion, not a still.** Every scare ends with the same shape (`hit()` in `horrorLibrary.ts`): silence, a 380 ms
+  RUSH as the creature comes at the lens (dropped frames, accelerating), the HIT on the frame it fills the screen,
+  a ~0.6 s hold at lens distance with the camera shaking, then a hard cut to black and silence.
+- **Full detail.** No posterizing: the night-vision picture stays, with crushed blacks and blown highlights so the
+  black eyes, the needle-tooth grin and the pale skin read. One red frame lands on the hit (only while a flash the
+  limiter allowed is lit), which also works as a reflex-blink trigger.
+- **Takes.** The crawler has three (ceiling, floor, wall: its face arrives upside down, upright or on its side), the
+  face two (there all along, or an empty dark that it comes into from the side). The agent picks at random and
+  never repeats the last take; rule SCARE-ROTATION also keeps either of the last two scares from coming next.
+- **Overtime** (past `pacing.overtimeMs`, 90 s): the light surges (harsh white, 3 flashes in 1.4 s) and the
+  Watcher's return become available, and a scare is due after 7 s instead of 11 s. Simulated over 16 seeded
+  three-minute runs: the creatures take turns, and there is a scare about every 12 s in overtime.
+- **Preview.** `scripts/render-preview.py` renders a video of every take with its real sound, in sync, from the
+  real Horror Agent and the real 3D feed.
+
 ## Exhibition pacing
 
 The game is for a booth: fast-ish, fun, unforgettable, without boring a visitor or overwhelming them at the start. Threat tiers now start at 6 s (UNEASY), 16 s (DANGER) and 35 s (CRITICAL); the Director decides every 3 s; and a Knowledge Base rule (SCARE-DUE) makes sure a jumpscare comes at least every 11 s once past CALM (teasers step aside; the Director still chooses between the scares, the Watcher and waiting). Measured over 16 simulated runs: footsteps behind you at 2 s, the Watcher at 8-17 s, the **first jumpscare at 17-26 s**, the **climax at 35-71 s in 16 of 16 runs** (most at 35-44 s), and **3 jumpscares in the first minute of every run**.

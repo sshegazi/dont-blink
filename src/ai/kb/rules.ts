@@ -63,6 +63,25 @@ export function buildDefaultRules(settings: Settings = DEFAULT_SETTINGS): Rule[]
       conditions: [when('threatRank', '?r'), cmp('?r', '>=', 1), when('sinceScare', '?s'), cmp('?s', '>=', settings.pacing.scareDueMs), when('event', 'unfold')],
       effects: [pat('unavailable', 'unfold', 'scare_due')],
     },
+    // ---- Overtime: a visitor who still has not blinked gets the light surges, the Watcher back, and less rest ----
+    ...(['surge', 'the_return'] as const).map((id): Rule => ({
+      id: `OVERTIME-ONLY-${id.toUpperCase()}`, stratum: 0,
+      description: `${id === 'surge' ? 'The light surges' : 'The Watcher\u2019s return'} only happen in overtime (past ${settings.pacing.overtimeMs / 1000}s).`,
+      conditions: [when('survival', '?s'), cmp('?s', '<', settings.pacing.overtimeMs), when('event', id)],
+      effects: [pat('unavailable', id, 'not_overtime')],
+    })),
+    ...(['ambient', 'watcher'] as const).map((fam): Rule => ({
+      id: `OVERTIME-PRESSURE-${fam.toUpperCase()}`, stratum: 0,
+      description: `In overtime a scare is due after only ${settings.pacing.overtimeScareDueMs / 1000}s: ${fam} teasers step aside.`,
+      conditions: [when('survival', '?v'), cmp('?v', '>=', settings.pacing.overtimeMs), when('sinceScare', '?s'), cmp('?s', '>=', settings.pacing.overtimeScareDueMs), when('family', '?e', fam)],
+      effects: [pat('unavailable', '?e', 'scare_due')],
+    })),
+    {
+      id: 'SCARE-ROTATION', stratum: 0,
+      description: 'Neither of the last two jumpscares can be the next one: the creatures take turns, and a scare seen twice in a row stops being a scare.',
+      conditions: [when('recentScare', '?e'), when('event', '?e')],
+      effects: [pat('unavailable', '?e', 'just_seen')],
+    },
     {
       id: 'WATCHER-ALREADY-HERE', stratum: 0,
       description: 'The Watcher cannot appear while it is already standing in the corridor.',

@@ -112,6 +112,46 @@ describe('KnowledgeAgent: exhibition pacing (SCARE-DUE)', () => {
   });
 });
 
+describe('KnowledgeAgent: overtime (for the visitor who will not blink)', () => {
+  it('the light surges and the Watcher\'s return only exist past 90 s', () => {
+    const { at } = setup();
+    const early = at(60_000);
+    expect(early.unavailable).toContainEqual({ event: 'surge', reason: 'not_overtime' });
+    expect(early.unavailable).toContainEqual({ event: 'the_return', reason: 'not_overtime' });
+    const late = at(95_000);
+    expect(late.unavailable.filter((u) => u.reason === 'not_overtime')).toEqual([]);
+    expect(late.available).toEqual(expect.arrayContaining(['the_return']));
+  });
+  it('in overtime a scare is due after 7 s instead of 11 s, and the Watcher teasers step aside too', () => {
+    const { bus, clock, at } = setup();
+    at(92_000);
+    bus.emit('HORROR_EVENT_STARTED', { eventId: 'the_return', durationMs: 3800 });
+    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'the_return', cancelled: false });
+    clock.advance(6000);
+    expect(at(98_000).unavailable.filter((u) => u.reason === 'scare_due')).toEqual([]);
+    clock.advance(2000);
+    const due = at(100_000).unavailable.filter((u) => u.reason === 'scare_due').map((u) => u.event);
+    expect(due).toEqual(expect.arrayContaining(['footsteps', 'unfold', 'watcher_step']));
+    expect(due).not.toContain('face_reveal');
+  });
+});
+
+describe('KnowledgeAgent: scare rotation', () => {
+  it('neither of the last two jumpscares can come next', () => {
+    const { bus, clock, at } = setup();
+    for (const id of ['crawler_rush', 'face_reveal']) {
+      at(40_000);
+      bus.emit('HORROR_EVENT_STARTED', { eventId: id, durationMs: 3000 });
+      bus.emit('HORROR_EVENT_COMPLETED', { eventId: id, cancelled: false });
+      clock.advance(25_000);
+    }
+    const s = at(95_000);
+    expect(s.unavailable).toContainEqual({ event: 'crawler_rush', reason: 'just_seen' });
+    expect(s.unavailable).toContainEqual({ event: 'face_reveal', reason: 'just_seen' });
+    expect(s.available).toContain('the_return');
+  });
+});
+
 describe('KnowledgeAgent: corridor rules', () => {
   /** DANGER, tracking long stable, and the Watcher already halfway down the corridor. */
   const danger = () => { const k = setup(); k.clock.advance(11_000); k.bus.emit('SCENE_CHANGED', { watcher: 2, dark: 0 }); k.at(45_000); return k; };

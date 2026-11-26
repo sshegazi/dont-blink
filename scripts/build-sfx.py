@@ -15,6 +15,7 @@ import json, os, subprocess, sys
 import numpy as np
 from scipy import signal
 import pyloudnorm as pyln
+from scipy.ndimage import minimum_filter1d
 
 SR = 44100
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -204,17 +205,100 @@ def shriek(f0=980.0, clash=1.255, hold=1.3, decay=2.5, fall=0.06, seed=0):
     return drive(y * env / 2.45, 2.2)
 
 
-screech = onset(S['screech_monster'], 10)
-write('sting_crawler', squash(mix((rough(drive(hp(screech, 250), 3.0), 0.5, seed=1), 0.0, 1.0), (metal, 0.0, 0.55), (sub, 0.0, 1.2),
-                           (drive(pitch(screech, 0.7), 2.0), 0.02, 0.45), (shriek(1040, seed=1), 0.0, 0.32))), -10, 'sting')
+# Each stinger is now SHORT and shaped like the picture: a 0.38 s rush (the creature coming at the lens), the HIT on
+# the exact frame it fills the screen (RUSH seconds in), a scream that holds ~0.55 s, then it stops dead with the cut
+# to black. Loud and dense: short clips levelled hot, so the hit lands far above the quiet bed.
+RUSH = 0.38
 
-scream = onset(seg(S['scream_demonic'], 0.0, 3.4), 18)
-write('sting_face', squash(mix((rough(drive(scream, 3.5), 0.45, seed=2), 0.0, 1.0), (drive(pitch(scream, 0.78), 2.5), 0.0, 0.5),
-                        (smash, 0.0, 0.5), (sub, 0.0, 1.3), (shriek(980, seed=2), 0.0, 0.34))), -10, 'sting')
 
-human = onset(seg(S['scream_long'], 1.5, 5.2), 14)
-write('sting_approach', squash(mix((rough(drive(pitch(human, 0.86), 3.0), 0.45, seed=3), 0.0, 0.9), (drive(scream, 3.0), 0.05, 0.7),
-                            (metal, 0.0, 0.6), (sub, 0.0, 1.4), (clap, 0.0, 0.5), (shriek(925, 1.27, 1.5, 2.7, seed=3), 0.0, 0.36)), 1.6, 4.2), -10, 'sting')
+def noise_rise(seconds, lo=300, hi=5000, seed=0):
+    """A whoosh that accelerates into the hit: band-passed noise sweeping up, gain rising steeply."""
+    rng = np.random.default_rng(seed)
+    n = int(seconds * SR); t = np.linspace(0, 1, n)
+    y = rng.standard_normal(n)
+    out = np.zeros(n); step = SR // 50
+    for a in range(0, n, step):
+        f = lo * (hi / lo) ** t[a]
+        out[a:a + step] = bp(y[max(0, a - 512):a + step], f * 0.7, min(f * 1.4, SR / 2 - 100))[-len(out[a:a + step]):]
+    return out * t ** 3
+
+
+def chitter(seconds, src, seed=0, start_rate=14, end_rate=70):
+    """Clicking that speeds up as it comes at you: tiny grains of a bone crunch, denser and louder toward the hit."""
+    rng = np.random.default_rng(seed)
+    n = int(seconds * SR); y = np.zeros(n); t = 0.0
+    while t < seconds:
+        k = t / seconds
+        g0 = int(rng.uniform(0, max(1, len(src) - 0.03 * SR))); grain = src[g0:g0 + int(0.018 * SR)] * np.hanning(int(0.018 * SR))
+        a = int(t * SR); y[a:a + len(grain)] += grain[:len(y[a:a + len(grain)])] * (0.25 + 0.75 * k ** 2) * rng.uniform(0.6, 1.0)
+        t += 1.0 / (start_rate + (end_rate - start_rate) * k ** 1.5) * rng.uniform(0.7, 1.3)
+    return hp(y, 900)
+
+
+def pack(x, push_db=9.0, ceiling=0.84, release=0.06):
+    """A look-ahead brickwall limiter: pushes the whole stinger up so the hit stays loud for its full length instead
+    of one short peak (a jumpscare has to be dense, not just spiky)."""
+    y = x * 10 ** (push_db / 20)
+    need = np.minimum(1.0, ceiling / (np.abs(y) + 1e-9))
+    la = int(0.003 * SR)
+    # min over a 3 ms look-ahead window, then a smooth release
+    g = minimum_filter1d(need, size=2 * la + 1, origin=-la if la else 0)
+    a = np.exp(-1.0 / (release * SR)); out = np.empty_like(g); cur = 1.0
+    for i, v in enumerate(g):
+        cur = v if v < cur else a * cur + (1 - a) * v
+        out[i] = cur
+    return y * out
+
+
+def stinger(rush, body, hold=0.62, cut=0.06):
+    """rush (ends at the hit), then the body starting exactly on the hit, cut off hard after `hold` seconds."""
+    hit = int(RUSH * SR)
+    y = np.zeros(hit + int(hold * SR))
+    r = rush[-hit:] if len(rush) >= hit else np.concatenate([np.zeros(hit - len(rush)), rush])
+    y[:hit] += r
+    b = body[:len(y) - hit]; y[hit:hit + len(b)] += b
+    y = pack(y)
+    m = int(cut * SR); y[-m:] *= np.linspace(1, 0, m) ** 2   # it stops dead (60 ms, no click)
+    return y
+
+
+crunch = onset(S['bone_crunch'])
+impact = onset(seg(S['hit_cinematic'], 0.0, 1.4), 20)
+snap = onset(seg(S['neck_snap'], 0.5, 1.3))
+scr_short = onset(seg(S['scream_short'], 0.3, 1.2), 14)
+scr_demon = onset(seg(S['scream_demonic'], 0.0, 3.4), 18)
+scr_long = onset(seg(S['scream_long'], 1.5, 5.2), 14)
+beast = onset(seg(S['beast_angry'], 8.8, 11.9), 16)
+roar = onset(seg(S['roar_monster'], 1.3, 4.7), 16)
+
+
+def hitbody(*voices, shriek_f=None, seed=0, sub_gain=1.3):
+    """Impact transient + deep sub + the voice(s), all starting on the same sample."""
+    layers = [(impact, 0.0, 0.9), (sub, 0.0, sub_gain), (snap, 0.0, 0.45)] + [(vv, 0.0, g) for vv, g in voices]
+    if shriek_f: layers.append((shriek(shriek_f, hold=0.5, decay=0.4, seed=seed), 0.0, 0.3))
+    return mix(*layers)
+
+
+# The crawler: it CLICKS as it comes (an insect noise, nothing like a scream), then a human scream bursts out of it.
+write('sting_crawler', stinger(mix((chitter(RUSH, crunch, 1), 0.0, 1.0), (noise_rise(RUSH, seed=1), 0.0, 0.35)),
+                               hitbody((rough(drive(pitch(scr_short, 0.82), 3.0), 0.5, seed=1), 1.0), seed=1)), -9, 'sting')
+write('sting_crawler_b', stinger(mix((chitter(RUSH, crunch, 2, 20, 90), 0.0, 1.0), (noise_rise(RUSH, 200, 3000, 2), 0.0, 0.4)),
+                                 hitbody((rough(drive(beast, 2.5), 0.5, seed=2), 1.0), (drive(pitch(scr_short, 1.1), 2.5), 0.45), seed=2)), -9, 'sting')
+write('sting_crawler_c', stinger(mix((chitter(RUSH, crunch, 3, 10, 60), 0.0, 0.9), (noise_rise(RUSH, 500, 7000, 3), 0.0, 0.45)),
+                                 hitbody((rough(drive(pitch(scr_long, 0.9), 3.0), 0.5, seed=3), 1.0), shriek_f=1180, seed=3)), -9, 'sting')
+# The face: a sharp inhale is the rush (it breathes in right at the lens), then the scream.
+inhale_rush = pitch(onset(seg(S['inhale'], 0.2, 1.4)), 1.25)
+write('sting_face', stinger(mix((inhale_rush, 0.0, 0.8), (noise_rise(RUSH, 400, 4000, 4), 0.0, 0.3)),
+                            hitbody((rough(drive(scr_demon, 3.5), 0.45, seed=4), 1.0), (drive(pitch(scr_demon, 0.78), 2.5), 0.4), shriek_f=980, seed=4)), -9, 'sting')
+write('sting_face_b', stinger(noise_rise(RUSH, 300, 6000, 5) * 0.8,
+                              hitbody((rough(drive(pitch(scr_short, 1.25), 3.2), 0.5, seed=5), 1.0), (drive(scr_demon, 2.0), 0.35), shriek_f=1240, seed=5)), -9, 'sting')
+# The Watcher: heavy, low and human.
+write('sting_approach', stinger(noise_rise(RUSH, 150, 2500, 6) * 0.9,
+                                hitbody((rough(drive(pitch(scr_long, 0.86), 3.0), 0.45, seed=6), 1.0), (drive(roar, 2.0), 0.5), shriek_f=925, seed=6, sub_gain=1.5),
+                                hold=0.75), -9, 'sting')
+write('sting_return', stinger(mix((chitter(RUSH, crunch, 7, 30, 110), 0.0, 0.5), (noise_rise(RUSH, 150, 3500, 7), 0.0, 0.8)),
+                              hitbody((rough(drive(pitch(roar, 1.15), 2.6), 0.5, seed=7), 1.0), (drive(pitch(scr_demon, 0.7), 2.5), 0.55), seed=7, sub_gain=1.5),
+                              hold=0.75), -9, 'sting')
 
 short = onset(seg(S['scream_short'], 0.3, 1.2), 14)
 write('sting_short', squash(mix((drive(short, 3.0), 0.0, 1.0), (metal, 0.0, 0.4)), 2.0, 1.6), -14, 'sting')

@@ -127,20 +127,44 @@
  },
  "sting_crawler": {
   "role": "sting",
-  "seconds": 3.6,
-  "lufs": -14.7,
+  "seconds": 1.0,
+  "lufs": -11.5,
+  "peak_db": -1.5
+ },
+ "sting_crawler_b": {
+  "role": "sting",
+  "seconds": 1.0,
+  "lufs": -12.1,
+  "peak_db": -1.5
+ },
+ "sting_crawler_c": {
+  "role": "sting",
+  "seconds": 1.0,
+  "lufs": -10.3,
   "peak_db": -1.5
  },
  "sting_face": {
   "role": "sting",
-  "seconds": 3.6,
-  "lufs": -11.5,
+  "seconds": 1.0,
+  "lufs": -12.5,
+  "peak_db": -1.5
+ },
+ "sting_face_b": {
+  "role": "sting",
+  "seconds": 1.0,
+  "lufs": -11.1,
   "peak_db": -1.5
  },
  "sting_approach": {
   "role": "sting",
-  "seconds": 4.2,
-  "lufs": -13.6,
+  "seconds": 1.13,
+  "lufs": -10.3,
+  "peak_db": -1.5
+ },
+ "sting_return": {
+  "role": "sting",
+  "seconds": 1.13,
+  "lufs": -11.3,
   "peak_db": -1.5
  },
  "sting_short": {

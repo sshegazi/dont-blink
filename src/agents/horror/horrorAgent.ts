@@ -18,6 +18,8 @@ export interface ActiveVisual {
   variant: 'full' | 'soft';
   flash: boolean;
   durationMs: number;
+  /** Which take of the event is playing (0 for events with one version): the 3D feed stages each take differently. */
+  take: number;
 }
 
 export type HorrorOutcome = 'played' | 'cancelled' | 'rejected' | 'preview';
@@ -108,6 +110,9 @@ export class HorrorAgent {
   private stops: (() => void)[] = [];
   private visuals: ActiveVisual[] = [];
   private lastStart = new Map<string, number>();
+  private lastTake = new Map<string, number>();
+  private take = 0;
+  private pick: () => number;
   private lastCreep = -Infinity;
   private log: HorrorLogEntry[] = [];
   private flashes = { shown: 0, softened: 0 };
@@ -128,6 +133,7 @@ export class HorrorAgent {
     this.scheduler = deps.scheduler ?? realScheduler;
     this.clock = deps.clock ?? systemClock;
     this.effects = deps.effects ?? (() => ({ reduced: false }));
+    this.pick = deps.random ?? Math.random;
     this.settings = deps.settings ?? DEFAULT_SETTINGS.horror;
     this.limiter = new FlashLimiter(this.settings.maxFlashesPerSecond);
     this.ambience = new AmbienceDirector({
@@ -229,7 +235,17 @@ export class HorrorAgent {
 
     if (!preview) this.lastStart.set(eventId, now);
     else this.sceneBeforePreview = this.scene;
-    const cues = this.effects().reduced && script.reduced ? script.reduced : script.cues;
+    // Several takes: pick one at random, never the one this event played last time (a scare seen twice is not a scare).
+    let take = 0;
+    if (script.takes && script.takes.length > 1) {
+      const last = this.lastTake.get(eventId);
+      const options = script.takes.map((_, i) => i).filter((i) => i !== last);
+      take = options[Math.floor(this.pick() * options.length)] ?? options[0]!;
+      this.lastTake.set(eventId, take);
+    }
+    this.take = take;
+    const version = script.takes?.[take] ?? script;
+    const cues = this.effects().reduced && version.reduced ? version.reduced : version.cues;
     this.current = { eventId, name, durationMs: frame.durationMs, preview, startedAt: now };
     if (!preview) this.bus.emit('HORROR_EVENT_STARTED', { eventId, durationMs: frame.durationMs });
     this.ambience.hush(); // incidental sounds never talk over an encounter
@@ -254,7 +270,7 @@ export class HorrorAgent {
         if (!reduced && this.limiter.tryFlash(this.clock.now())) { flash = true; this.flashes.shown++; }
         else { variant = 'soft'; this.flashes.softened++; }
       }
-      const v: ActiveVisual = { key: ++this.seq, effect: cue.effect, variant, flash, durationMs: cue.durationMs };
+      const v: ActiveVisual = { key: ++this.seq, effect: cue.effect, variant, flash, durationMs: cue.durationMs, take: this.take };
       this.visuals = [...this.visuals, v];
       this.cancels.push(this.scheduler.after(cue.durationMs, () => {
         this.visuals = this.visuals.filter((x) => x.key !== v.key);
@@ -299,7 +315,7 @@ export class HorrorAgent {
     if (now - this.lastCreep < CREEP_GAP_MS) return;
     this.lastCreep = now;
     this.setScene({ ...this.scene, watcher: (w + 1) as WatcherDistance }, true);
-    const g: ActiveVisual = { key: ++this.seq, effect: 'glitch', variant: this.effects().reduced ? 'soft' : 'full', flash: false, durationMs: 300 };
+    const g: ActiveVisual = { key: ++this.seq, effect: 'glitch', variant: this.effects().reduced ? 'soft' : 'full', flash: false, durationMs: 300, take: 0 };
     this.visuals = [...this.visuals, g];
     this.cancels.push(this.scheduler.after(300, () => { this.visuals = this.visuals.filter((x) => x.key !== g.key); this.publish(); }));
     this.stops.push(this.deps.audio.play('static', 0.25 * this.settings.intensityScale, 250));

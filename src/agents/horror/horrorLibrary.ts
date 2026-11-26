@@ -25,7 +25,8 @@ export type VisualEffect =
   | 'crawler'    // the crawler comes along the ceiling and drops at the camera
   | 'lowlight'   // darkness, LOW LIGHT, the exposure creeps up: the Face is right there
   | 'approach'   // the Watcher lunges into the lens (climax)
-  | 'scare'      // the colour breaks: the held, full-screen jumpscare frame (smeared, posterized, red)
+  | 'scare'      // the hit: full screen, the creature rushes the lens, one red frame, it holds, then the cut
+  | 'surge'      // the corridor lights surge harsh and white (always paired with a limited flash)
   | 'cling';     // a tall thin figure clings high in the corner of the corridor, unannounced
 
 import { RECORDED, type RecordedId } from './soundBank.generated';
@@ -86,7 +87,9 @@ export interface SceneCue {
 export interface SilenceCue { kind: 'silence'; atMs: number; durationMs: number }
 export type Cue = VisualCue | AudioCue | AmbientCue | SceneCue | SilenceCue;
 
-export interface Script { cues: readonly Cue[]; reduced?: readonly Cue[] }
+export interface Take { cues: readonly Cue[]; reduced?: readonly Cue[] }
+/** `cues`/`reduced` is the event's script; `takes`, if present, are alternative versions the agent picks between. */
+export interface Script extends Take { takes?: readonly Take[] }
 
 /** Sample lengths in ms (from the WAV files), used for cue durations and checked by tests. */
 export const SAMPLE_MS: Record<SampleId, number> = {
@@ -108,6 +111,72 @@ const a = (sound: SoundId, atMs: number, durationMs: number, gain: number, pos?:
   ({ kind: 'audio', sound, atMs, durationMs, gain, ...(pos ? { pos } : {}), ...(to ? { to } : {}) });
 /** A placed sound (3D), optionally travelling from `pos` to `to`. */
 const p = a;
+
+/** How long the creature takes to come at the lens; the stingers hit exactly this far in (scripts/build-sfx.py RUSH). */
+export const RUSH_MS = 380;
+
+/**
+ * The end of every jumpscare, starting at `at` (the end of the silence): the stinger and the rush together, the hit
+ * RUSH_MS later with one red flash and the knock, the hold, then a hard cut to black with silence after it.
+ * `creature` is the visual that carries the creature (crawler, lowlight or approach), kept on screen until the cut.
+ */
+function hit(at: number, sting: RecordedId, creature?: VisualEffect): Cue[] {
+  const ms = RECORDED[sting].ms;
+  return [
+    a(sting, at, ms, 1),
+    v('scare', at, ms),
+    ...(creature === 'approach' ? [v('approach', at, ms)] : []),
+    flash(at + RUSH_MS),
+    v('jolt', at + RUSH_MS, 350),
+    v('blackout', at + ms, 600),
+    { kind: 'silence', atMs: at + ms, durationMs: 600 },
+  ];
+}
+
+// The crawler: 0-1.3 s it comes along the corridor (ceiling, floor or wall, by take), a whisper, silence, the hit.
+/** When the crawler's / the face's rush starts (the 3D feed stages the creature around these). */
+export const CRAWL_HIT = 1650;
+function crawlerTake(_take: number, sting: RecordedId): Cue[] {
+  return [
+    p('scuttle', 0, 1250, 1, 'front_far', 'above'),
+    v('crawler', 0, CRAWL_HIT + RECORDED[sting].ms),
+    p('whisper', 800, 350, 0.35, 'beside_left'),
+    { kind: 'silence', atMs: 1250, durationMs: 400 },
+    ...hit(CRAWL_HIT, sting),
+  ];
+}
+function crawlerReduced(sting: RecordedId): Cue[] {
+  return [
+    p('scuttle', 0, 1250, 0.5, 'front_far', 'above'),
+    v('crawler', 0, CRAWL_HIT + RECORDED[sting].ms),
+    { kind: 'silence', atMs: 1250, durationMs: 400 },
+    a(sting, CRAWL_HIT, RECORDED[sting].ms, 0.35),
+    v('blackout', CRAWL_HIT + RECORDED[sting].ms, 600),
+  ];
+}
+// The face: black, LOW LIGHT, wet breathing at the lens, an inhale beside you, a whisper, silence, the hit.
+export const FACE_HIT = 3600;
+function faceTake(sting: RecordedId): Cue[] {
+  return [
+    { kind: 'ambient', atMs: 0, level: 0 },
+    v('lowlight', 0, FACE_HIT + RECORDED[sting].ms),
+    p('breath_wet', 700, 2400, 0.55, 'center'),
+    p('inhale', 2300, SAMPLE_MS.inhale, 0.7, 'beside_left'),
+    p('whisper', 2850, 300, 0.3, 'beside_right'),
+    { kind: 'silence', atMs: 3200, durationMs: 400 },
+    ...hit(FACE_HIT, sting),
+  ];
+}
+function faceReduced(sting: RecordedId): Cue[] {
+  return [
+    { kind: 'ambient', atMs: 0, level: 0.3 },
+    v('lowlight', 0, FACE_HIT + RECORDED[sting].ms),
+    p('breath_wet', 700, 2400, 0.35, 'center'),
+    { kind: 'silence', atMs: 3200, durationMs: 400 },
+    a(sting, FACE_HIT, RECORDED[sting].ms, 0.35),
+    v('blackout', FACE_HIT + RECORDED[sting].ms, 600),
+  ];
+}
 
 export const HORROR_SCRIPTS: Readonly<Record<string, Script>> = {
   silence: { cues: [
@@ -204,58 +273,36 @@ export const HORROR_SCRIPTS: Readonly<Record<string, Script>> = {
       { kind: 'scene', atMs: 2800, dark: 0.4 },
     ],
   },
+  // ---- The jumpscares ---------------------------------------------------------------------------------
+  // Every scare ends the same way: silence, then a 380 ms RUSH (the creature comes at the lens, the stinger's rising
+  // part), the HIT on the frame it fills the screen (one red flash, through the limiter), a ~0.6 s hold at lens
+  // distance while it screams, and a hard cut to black. Each scare has several TAKES (different entries, faces and
+  // sounds); the Horror Agent picks one at random and never the same take twice in a row.
   crawler_rush: {
-    // It scuttles across the ceiling toward you... a whisper beside you... silence... it is in the lens.
-    cues: [
-      p('scuttle', 0, 1050, 1, 'front_far', 'above'),
-      v('crawler', 0, 3300),
-      p('whisper', 650, 350, 0.35, 'beside_left'),
-      { kind: 'silence', atMs: 1050, durationMs: 400 },
-      a('sting_crawler', 1450, 1850, 1),
-      flash(1450),
-      v('jolt', 1450, 450),
-      v('scare', 1450, 1850),
-      v('blackout', 3300, 600),
-      { kind: 'silence', atMs: 3300, durationMs: 700 },
+    cues: crawlerTake(0, 'sting_crawler'),
+    takes: [
+      // 0: upside down along the ceiling, then it drops into the lens head first
+      { cues: crawlerTake(0, 'sting_crawler'), reduced: crawlerReduced('sting_crawler') },
+      // 1: low on the floor, then it rears up into the lens from below
+      { cues: crawlerTake(1, 'sting_crawler_b'), reduced: crawlerReduced('sting_crawler_b') },
+      // 2: sideways along the left wall, then it leaps across into the lens
+      { cues: crawlerTake(2, 'sting_crawler_c'), reduced: crawlerReduced('sting_crawler_c') },
     ],
-    reduced: [
-      p('scuttle', 0, 1050, 0.5, 'front_far', 'above'),
-      v('crawler', 0, 3300),
-      { kind: 'silence', atMs: 1050, durationMs: 400 },
-      a('sting_crawler', 1450, 1850, 0.35),
-      v('blackout', 3300, 600),
-    ],
+    reduced: crawlerReduced('sting_crawler'),
   },
   face_reveal: {
-    // Black. LOW LIGHT. Wet breathing right in front of the lens. Something inhales beside you.
-    // A whisper. Silence. The image has crept up: it was there all along. It screams.
-    cues: [
-      { kind: 'ambient', atMs: 0, level: 0 },
-      v('lowlight', 0, 6000),
-      p('breath_wet', 700, 2600, 0.55, 'center'),
-      p('inhale', 2500, SAMPLE_MS.inhale, 0.7, 'beside_left'),
-      p('whisper', 3050, 300, 0.3, 'beside_right'),
-      { kind: 'silence', atMs: 3400, durationMs: 500 },
-      a('sting_face', 3900, 2100, 1),
-      flash(3900),
-      v('jolt', 3900, 450),
-      v('scare', 3900, 2100),
-      v('blackout', 6000, 600),
-      { kind: 'silence', atMs: 6000, durationMs: 600 },
+    cues: faceTake('sting_face'),
+    takes: [
+      // 0: the image creeps up and it is right there, smiling; it lunges the last few centimetres
+      { cues: faceTake('sting_face'), reduced: faceReduced('sting_face') },
+      // 1: the image creeps up and there is NOTHING there... then it comes in from the side
+      { cues: faceTake('sting_face_b'), reduced: faceReduced('sting_face_b') },
     ],
-    reduced: [
-      { kind: 'ambient', atMs: 0, level: 0.3 },
-      v('lowlight', 0, 6000),
-      p('breath_wet', 700, 2600, 0.35, 'center'),
-      { kind: 'silence', atMs: 3400, durationMs: 500 },
-      a('sting_face', 3900, 2100, 0.35),
-      v('blackout', 6000, 600),
-    ],
+    reduced: faceReduced('sting_face'),
   },
   the_approach: {
     // Darkness, heavy uneven footsteps coming closer, and each flash it is closer. The heart races.
-    // A whisper beside you. Silence. It is in the lens.
-    // Flashes at 0.6, 1.3, 2.0 and 2.6 s: at most 2 in any second.
+    // A whisper beside you. Silence. It comes at you. Flashes at 0.6, 1.3, 2.0 and 3.0 s: at most 2 in any second.
     cues: [
       { kind: 'ambient', atMs: 0, level: 0.6 },
       { kind: 'scene', atMs: 0, dark: 0.9 },
@@ -269,13 +316,8 @@ export const HORROR_SCRIPTS: Readonly<Record<string, Script>> = {
       flash(2000),
       p('whisper', 2050, 250, 0.35, 'beside_right'),
       { kind: 'silence', atMs: 2250, durationMs: 350 },
-      v('approach', 2600, 2000),
-      flash(2600),
-      a('sting_approach', 2600, 2000, 1),
-      v('scare', 2600, 2000),
-      v('blackout', 4600, 900),
-      { kind: 'silence', atMs: 4600, durationMs: 900 },
-      { kind: 'scene', atMs: 5500, watcher: 0, dark: 0.45 },
+      ...hit(2600, 'sting_approach', 'approach'),
+      { kind: 'scene', atMs: 4500, watcher: 0, dark: 0.45 },
     ],
     reduced: [
       { kind: 'ambient', atMs: 0, level: 0.3 },
@@ -285,10 +327,52 @@ export const HORROR_SCRIPTS: Readonly<Record<string, Script>> = {
       { kind: 'scene', atMs: 1200, watcher: 3 },
       { kind: 'scene', atMs: 1900, watcher: 4 },
       { kind: 'silence', atMs: 2250, durationMs: 350 },
-      v('approach', 2600, 2000),
-      a('sting_approach', 2600, 2000, 0.35),
-      v('blackout', 4600, 900),
-      { kind: 'scene', atMs: 5500, watcher: 0, dark: 0.45 },
+      v('approach', 2600, RECORDED.sting_approach.ms),
+      a('sting_approach', 2600, RECORDED.sting_approach.ms, 0.35),
+      v('blackout', 2600 + RECORDED.sting_approach.ms, 700),
+      { kind: 'scene', atMs: 4500, watcher: 0, dark: 0.45 },
+    ],
+  },
+  // ---- Overtime (only after pacing.overtimeMs: for visitors who will not blink) --------------------------
+  surge: {
+    // The lights surge, harsh and white, three times (0, 0.7 and 1.4 s: at most 2 in any second), and in between
+    // the dark is darker. Bright light makes eyes want to close.
+    cues: [
+      { kind: 'scene', atMs: 0, dark: 0.85 },
+      a('buzz', 0, 2200, 0.45, 'above'),
+      flash(0), v('surge', 0, 450),
+      flash(700), v('surge', 700, 450),
+      flash(1400), v('surge', 1400, 450),
+      p('whisper', 1900, 400, 0.35, 'beside_left'),
+      { kind: 'scene', atMs: 2400, dark: 0.5 },
+    ],
+    reduced: [
+      { kind: 'scene', atMs: 0, dark: 0.7 },
+      a('buzz', 0, 2200, 0.3, 'above'),
+      { kind: 'scene', atMs: 2400, dark: 0.5 },
+    ],
+  },
+  the_return: {
+    // It came back. The lights die, fast footsteps, it is suddenly halfway down the corridor in a flash... silence.
+    cues: [
+      { kind: 'ambient', atMs: 0, level: 0.4 },
+      { kind: 'scene', atMs: 0, dark: 0.95 },
+      p('footsteps', 0, 1400, 1, 'front_far', 'front'),
+      { kind: 'scene', atMs: 700, watcher: 3 },
+      flash(800),
+      { kind: 'silence', atMs: 1400, durationMs: 400 },
+      ...hit(1800, 'sting_return', 'approach'),
+      { kind: 'scene', atMs: 3600, watcher: 2, dark: 0.5 }, // it retreats halfway and stays there, watching
+    ],
+    reduced: [
+      { kind: 'scene', atMs: 0, dark: 0.8 },
+      p('footsteps', 0, 1400, 0.5, 'front_far', 'front'),
+      { kind: 'scene', atMs: 700, watcher: 3 },
+      { kind: 'silence', atMs: 1400, durationMs: 400 },
+      v('approach', 1800, RECORDED.sting_return.ms),
+      a('sting_return', 1800, RECORDED.sting_return.ms, 0.35),
+      v('blackout', 1800 + RECORDED.sting_return.ms, 700),
+      { kind: 'scene', atMs: 3600, watcher: 2, dark: 0.5 }, // it retreats halfway and stays there, watching
     ],
   },
 };
