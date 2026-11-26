@@ -192,7 +192,7 @@ describe('Director + Knowledge + Coordinator + Horror together (real inference, 
       expect(w.started.length).toBeGreaterThan(15);
       expect([...rejected.values()], `seed ${seed}`).toEqual([]);
     }
-  });
+  }, 30_000); // simulates minutes of play: slower laptops need more than the default 5 s
   it('pressure escalates over the run: event strength plus how close the Watcher stands', () => {
     // Escalation comes partly from what STAYS (a Watcher in the corridor presses every round), so late
     // events can be lighter while total pressure is higher.

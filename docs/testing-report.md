@@ -9,7 +9,7 @@ What was tested, how, with what result, and what was **not** tested. Numbers in 
 | Command | Result |
 |---|---|
 | `npm run typecheck` (`tsc --noEmit`, strict) | exit 0, no errors |
-| `npm test` (`vitest run`) | exit 0: **23 test files passed (23), 404 tests passed (404)**, 0 failed, 0 skipped. The two long Director simulations have a 30 s time limit: at the default 5 s one of them timed out on the author's slower laptop (not a failure of the code) |
+| `npm test` (`vitest run`) | exit 0: **23 test files passed (23), 404 tests passed (404)**, 0 failed, 0 skipped. The three long Director simulations (4 to 4.7 s each here) have a 30 s time limit: at the default 5 s they could time out under load or on the author's slower laptop, which is not a failure of the code. The suite was run five times in a row on 26 Nov 2026, 404 of 404 each time |
 | `npm run build` (`tsc --noEmit && vite build`) | exit 0; warning that two chunks are over 500 kB (see [`architecture.md`](architecture.md#11-routes-and-the-build)) |
 
 Notes on the output:
