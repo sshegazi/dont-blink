@@ -144,9 +144,23 @@ describe('KnowledgeAgent: overtime (for the visitor who will not blink)', () => 
 });
 
 describe('KnowledgeAgent: the climax comes first', () => {
-  it('at CRITICAL, before the approach has happened, the other jumpscares wait', () => {
+  it('a live camera can keep the approach impossible: then nothing waits for it (the run never goes quiet)', () => {
+    const { at } = setup();
+    // no Watcher in the corridor (the approach needs it halfway): the other scares are not held back
+    expect(at(40_000).unavailable.filter((u) => u.reason === 'climax_first')).toEqual([]);
+  });
+  it('at CRITICAL, with the approach possible, the other jumpscares wait for it, but at most 20 s without a scare', () => {
     const { bus, clock, at } = setup();
+    clock.advance(12_000); // tracking steady for longer than the approach needs
+    bus.emit('SCENE_CHANGED', { watcher: 2, dark: 0.3 });
+    at(30_000);
+    bus.emit('HORROR_EVENT_STARTED', { eventId: 'face_reveal', durationMs: 5700 });
+    bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'face_reveal', cancelled: false });
+    clock.advance(10_000);
     expect(at(40_000).unavailable).toContainEqual({ event: 'crawler_rush', reason: 'climax_first' });
+    // 20 s with no scare and the approach still has not come: the hold lifts, something else may scare
+    clock.advance(11_000);
+    expect(at(51_000).unavailable.filter((u) => u.reason === 'climax_first')).toEqual([]);
     bus.emit('HORROR_EVENT_STARTED', { eventId: 'the_approach', durationMs: 4600 });
     bus.emit('HORROR_EVENT_COMPLETED', { eventId: 'the_approach', cancelled: false });
     clock.advance(25_000);
