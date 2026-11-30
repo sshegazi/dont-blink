@@ -1,11 +1,28 @@
 # DON'T BLINK: An Adaptive Multi-Agent Horror Experiment
 
-A webcam staring-challenge game built for an undergraduate AI course and a live university exhibition.
-The player stares at a night-vision security feed of a corridor deep in a facility, inside a ruined neon city, while an adaptive "director" decides what happens in it: footsteps and whispers, a pale figure at the far end that is closer every time you look, the lights failing, a thing on the ceiling, a face in the dark, and once per run, the approach. The figure also moves whenever your eyes start to close. **The first confirmed blink ends the run.**
+| | |
+|---|---|
+| **Student** | Sarah Mohammed Osman Ali · ID 445052828 (individual project) |
+| **Course** | CS3501 Introduction to Artificial Intelligence · Section 793 · Track B (Rule-Based Knowledge Engineering) |
+| **Instructor** | Dr. Huda Aldosari |
+| **Institution** | Department of Computer Science · Prince Sattam bin Abdulaziz University |
+
+A webcam staring game built for the course and a live university exhibition. You are a security guard on the night shift, watching the camera feeds of a strange, empty factory. A pale figure stands at the end of the corridor and is closer every time you look; the feed cuts to other cameras, something waits on the wall, and the screen glitches before it strikes. **The first confirmed blink ends the run**, and the time you survived is your score. Behind it, an adaptive multi-agent AI decides, every three seconds, how to break your stare.
 
 Everything runs locally on one laptop: no cloud backend, no external AI API, and no webcam frames are ever stored.
 
-> **Status:** Phase 11 (the final technical documents) is delivered, followed by the audio overhaul, the either-eye blink rule with exhibition pacing, and a playtest round on the author's laptop (jumpscares redone, new scares, faces and cameras, slow-camera blink fix): 404 tests in 23 files passing, typecheck and build clean on 26 November 2026. The dress rehearsal on the exhibition laptop in the bright exhibition room is still to be done (see the [exhibition guide](docs/exhibition-guide.md)). See [Roadmap](#roadmap).
+> **Status:** complete. 404 automated tests in 23 files pass, and the type check and production build are clean (26 November 2026). The game was playtested by the author and by six other players, in a dark room, a bright room, sunlight and with a flashlight on the face; after a fix for glare on glasses, every blink was caught. The exhibition itself is still to come (see the [exhibition guide](docs/exhibition-guide.md)).
+
+## Quick start
+
+```bash
+npm install
+npm run dev        # downloads the face model once, then serves the game
+npm test           # 404 tests
+npm run build      # type check + production build
+```
+
+Open the address Vite prints in Chrome or Edge, allow the webcam, and keep your eyes open. The AI Control Center is at `#/control` and Admin Mode at `#/admin`.
 
 ## AI course topics implemented
 
