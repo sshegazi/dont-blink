@@ -61,8 +61,8 @@ export function describeCameraError(err: unknown): string {
   return 'The camera could not be started. Check the connection and try again.';
 }
 
-const MODEL_URL = '/mediapipe/face_landmarker.task';
-const WASM_URL = '/mediapipe/wasm';
+const MODEL_URL = `${import.meta.env.BASE_URL}mediapipe/face_landmarker.task`;
+const WASM_URL = `${import.meta.env.BASE_URL}mediapipe/wasm`;
 const IDLE_CAL: CalibrationStatus = { state: 'idle', progress: 0, hint: '' };
 
 /**
